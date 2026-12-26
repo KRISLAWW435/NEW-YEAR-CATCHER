@@ -4,19 +4,19 @@ export type FeedbackSoundKind = 'error' | 'success';
 const MUTE_KEY = 'nyc_sound_muted';
 
 const ERROR_AUDIO_URLS = [
-  '/assets/aistudio/doh_r4RZcVw_579dae6b.mp3',
-  '/assets/aistudio/z_uk-proigrysha_574828a8.mp3',
-  '/assets/aistudio/6_sto-k-odnomu-ne-pra_ilnyy-ot_e_b95b3e0e.mp3',
+  'assets/aistudio/doh_r4RZcVw_579dae6b.mp3',
+  'assets/aistudio/z_uk-proigrysha_574828a8.mp3',
+  'assets/aistudio/6_sto-k-odnomu-ne-pra_ilnyy-ot_e_b95b3e0e.mp3',
 ];
 
 const SUCCESS_AUDIO_URLS = [
-  '/assets/aistudio/adjara-guju_12805aa3.mp3',
-  '/assets/aistudio/i-just-slap_2660dcd8.mp3',
-  '/assets/aistudio/apple-pay-sound-effect-original_e355a5e6.mp3',
-  '/assets/aistudio/groza-ladoney--priznanie_63cd7a96.mp3',
+  'assets/aistudio/adjara-guju_12805aa3.mp3',
+  'assets/aistudio/i-just-slap_2660dcd8.mp3',
+  'assets/aistudio/apple-pay-sound-effect-original_e355a5e6.mp3',
+  'assets/aistudio/groza-ladoney--priznanie_63cd7a96.mp3',
 ];
 
-const CLICK_AUDIO_URL = '/assets/aistudio/75305337ef8f53f_e11ff4fd.mp3';
+const CLICK_AUDIO_URL = 'assets/aistudio/75305337ef8f53f_e11ff4fd.mp3';
 
 class SoundEffectsService {
   private ctx: AudioContext | null = null;

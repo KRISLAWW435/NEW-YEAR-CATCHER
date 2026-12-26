@@ -94,7 +94,7 @@ const READY_ASSET_LIBRARY: ReadyLibraryItem[] = [
     slotId: 'background',
     label: 'Зимний лес',
     fileName: 'winter_forest_bg.png',
-    src: '/src/assets/images/fallback_winter_bg_1798315143020.jpg',
+    src: 'src/assets/images/fallback_winter_bg_1798315143020.jpg',
     removeWhiteBg: false,
   },
   {
@@ -102,7 +102,7 @@ const READY_ASSET_LIBRARY: ReadyLibraryItem[] = [
     slotId: 'player',
     label: 'Снеговик',
     fileName: 'hero_snowman.png',
-    src: '/src/assets/images/fallback_hero_snowman_1798315143623.jpg',
+    src: 'src/assets/images/fallback_hero_snowman_1798315143623.jpg',
     removeWhiteBg: true,
   },
   {
@@ -110,7 +110,7 @@ const READY_ASSET_LIBRARY: ReadyLibraryItem[] = [
     slotId: 'player',
     label: 'Пингвин',
     fileName: 'hero_penguin.png',
-    src: '/src/assets/images/fallback_hero_penguin_1798315144336.jpg',
+    src: 'src/assets/images/fallback_hero_penguin_1798315144336.jpg',
     removeWhiteBg: true,
   },
   {
@@ -118,7 +118,7 @@ const READY_ASSET_LIBRARY: ReadyLibraryItem[] = [
     slotId: 'gift',
     label: 'Коробка с бантом',
     fileName: 'gift_box.png',
-    src: '/src/assets/images/fallback_gift_box_1798315146516.jpg',
+    src: 'src/assets/images/fallback_gift_box_1798315146516.jpg',
     removeWhiteBg: true,
   },
   {
@@ -126,7 +126,7 @@ const READY_ASSET_LIBRARY: ReadyLibraryItem[] = [
     slotId: 'gift',
     label: 'Мешочек',
     fileName: 'gift_bag.png',
-    src: '/src/assets/images/fallback_gift_bag_1798315144496.jpg',
+    src: 'src/assets/images/fallback_gift_bag_1798315144496.jpg',
     removeWhiteBg: true,
   },
   {
@@ -134,7 +134,7 @@ const READY_ASSET_LIBRARY: ReadyLibraryItem[] = [
     slotId: 'hazard',
     label: 'Ледяная глыба',
     fileName: 'hazard_icicle.png',
-    src: '/src/assets/images/fallback_ice_hazard_1798315144842.jpg',
+    src: 'src/assets/images/fallback_ice_hazard_1798315144842.jpg',
     removeWhiteBg: true,
   },
 ];

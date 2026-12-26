@@ -61,7 +61,7 @@
 html,
 body,
 .cursor-default {
-  cursor: url("/assets/cursors/mitten-default.png") 16 2, auto;
+  cursor: url("./assets/cursors/mitten-default.png") 16 2, auto;
 }
 
 a[href],
@@ -76,7 +76,7 @@ input[type="range"]:not(:disabled),
 input[type="submit"]:not(:disabled),
 input[type="button"]:not(:disabled),
 .cursor-pointer:not(:disabled):not([aria-disabled="true"]) {
-  cursor: url("/assets/cursors/mitten-pointer.png") 14 2, pointer !important;
+  cursor: url("./assets/cursors/mitten-pointer.png") 14 2, pointer !important;
 }
 
 button:disabled,
@@ -330,7 +330,7 @@ textarea,
   content: "";
   position: absolute;
   inset: -4px;
-  background-image: url("/src/assets/images/frost_glass_texture_1798279358766.jpg");
+  background-image: url("./assets/images/frost_glass_texture_1798279358766.jpg");
   background-size: cover;
   background-position: center;
   mix-blend-mode: screen;
@@ -379,7 +379,7 @@ textarea,
   content: "";
   position: absolute;
   inset: -2px;
-  background-image: url("/src/assets/images/frost_glass_texture_1798279358766.jpg");
+  background-image: url("./assets/images/frost_glass_texture_1798279358766.jpg");
   background-size: 112% auto;
   background-position: center;
   mix-blend-mode: screen;

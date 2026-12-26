@@ -593,7 +593,7 @@ export const STYLE_ART_MODES: StyleChipOption[] = [
     shortCode: 'мультяшный',
     promptEn: 'cute cozy 2D cartoon game art, smooth rounded shapes, soft cel shading, crisp clean outline',
     mentorTip: 'Отличный выбор! Мультяшные герои отлично читаются даже в маленьком размере.',
-    previewImage: '/src/assets/images/style_example_cartoon_1798320073984.jpg',
+    previewImage: 'src/assets/images/style_example_cartoon_1798320073984.jpg',
   },
   {
     id: 'pixel',
@@ -601,7 +601,7 @@ export const STYLE_ART_MODES: StyleChipOption[] = [
     shortCode: 'пиксель',
     promptEn: 'clean charming 16-bit pixel art game sprite style, crisp pixels, limited colors',
     mentorTip: 'Настоящая ретро-аркада! Следи, чтобы у всех 4 картинок был один масштаб пикселей.',
-    previewImage: '/src/assets/images/style_example_pixel_1798320074614.jpg',
+    previewImage: 'src/assets/images/style_example_pixel_1798320074614.jpg',
   },
   {
     id: 'watercolor',
@@ -609,7 +609,7 @@ export const STYLE_ART_MODES: StyleChipOption[] = [
     shortCode: 'акварель',
     promptEn: 'gentle storybook watercolor illustration style, soft brush texture, warm highlights',
     mentorTip: 'Как новогодняя открытка! Попроси мягкую обводку, чтобы Photoroom чисто вырезал края.',
-    previewImage: '/src/assets/images/style_example_watercolor_1798320075181.jpg',
+    previewImage: 'src/assets/images/style_example_watercolor_1798320075181.jpg',
   },
   {
     id: 'flat',
@@ -617,7 +617,7 @@ export const STYLE_ART_MODES: StyleChipOption[] = [
     shortCode: 'флэт',
     promptEn: 'modern flat vector 2D game illustration, bold geometric shapes, minimal shading',
     mentorTip: 'Чистые формы — самый простой вариант для вырезки фона и экспорта в Figma.',
-    previewImage: '/src/assets/images/style_example_flat_1798320075458.jpg',
+    previewImage: 'src/assets/images/style_example_flat_1798320075458.jpg',
   },
 ];
 

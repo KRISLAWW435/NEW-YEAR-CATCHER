@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { DIAGNOSTIC_TASKS } from '../data/curriculum';
 import {
+  DEFAULT_IMAGES,
   DiagnosticAnswer,
   DiagnosticTaskDef,
   FriendlyPythonError,
@@ -1373,13 +1374,14 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
               <div className="flex justify-around items-center pt-1">
                 <div className="flex flex-col items-center gap-1">
                   <div
-                    className={`w-12 h-12 flex items-center justify-center font-bold text-[12px] shadow-sm transition-all ${
+                    className={`px-2.5 h-12 flex items-center justify-center gap-1 font-bold text-[12px] shadow-sm transition-all ${
                       itemsDistinct
                         ? 'rounded-2xl bg-[#F59E0B] text-white border-2 border-[#B45309]'
                         : 'rounded-xl bg-[#6EC1DE] text-[#123336] border-2 border-[#3C95B5]'
                     }`}
                   >
-                    Дар
+                    <Gift size={14} className="shrink-0" />
+                    <span>Подарок</span>
                   </div>
                 </div>
                 <div className="flex flex-col items-center gap-1">
@@ -1403,7 +1405,7 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
                       : 'bg-white border border-[#CBD5E1] shadow-sm rounded-sm'
                   }`}
                 >
-                  <div className="w-9 h-9 rounded-full bg-[#04898E] border-2 border-white shadow-sm flex items-center justify-center text-white text-[11px] font-extrabold">
+                  <div className="w-10 h-10 rounded-full bg-[#04898E] border-2 border-white shadow-sm flex items-center justify-center text-white text-[11px] font-extrabold">
                     Герой
                   </div>
                 </div>
@@ -1420,14 +1422,37 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
           </div>
         );
 
-      case 'design_layers':
+      case 'design_layers': {
+        const layerOrder =
+          layerOrderPreset === 'good'
+            ? [
+                { z: 3, role: 'Сверху (слой 3)', name: 'Очки и жизни (HUD)', ok: true },
+                { z: 2, role: 'Посередине (слой 2)', name: 'Герой, подарок и льдина', ok: true },
+                { z: 1, role: 'Сзади (слой 1)', name: 'Зимний фон', ok: true },
+              ]
+            : layerOrderPreset === 'bg_top'
+            ? [
+                { z: 3, role: 'Сверху (слой 3)', name: 'Очки и жизни (HUD)', ok: true },
+                { z: 2, role: 'Посередине (слой 2)', name: 'Зимний фон — закрыл всё снизу', ok: false },
+                { z: 1, role: 'Сзади (слой 1)', name: 'Герой и подарок (спрятаны!)', ok: false },
+              ]
+            : [
+                { z: 3, role: 'Сверху (слой 3)', name: 'Герой, подарок и льдина', ok: true },
+                { z: 2, role: 'Посередине (слой 2)', name: 'Зимний фон — закрыл счёт', ok: false },
+                { z: 1, role: 'Сзади (слой 1)', name: 'Очки и жизни (спрятаны!)', ok: false },
+              ];
+
+        const bgZ = layerOrderPreset === 'good' ? 10 : 20;
+        const spritesZ = layerOrderPreset === 'bg_top' ? 5 : 30;
+        const hudZ = layerOrderPreset === 'hud_bottom' ? 5 : 40;
+
         return (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
               {[
-                { id: 'good' as const, label: '1. Фон → 2. Герой → 3. HUD' },
-                { id: 'bg_top' as const, label: 'Герой → Фон → HUD' },
-                { id: 'hud_bottom' as const, label: 'HUD → Фон → Герой' },
+                { id: 'good' as const, label: 'Правильно: Фон → Герой → Счёт' },
+                { id: 'bg_top' as const, label: 'Ошибка: Фон поверх героя' },
+                { id: 'hud_bottom' as const, label: 'Ошибка: Фон поверх счёта' },
               ].map((preset) => (
                 <button
                   key={preset.id}
@@ -1436,9 +1461,11 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
                     setLayerOrderPreset(preset.id);
                     markDemoTried();
                   }}
-                  className={`h-10 px-3.5 rounded-xl text-[14px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  className={`h-10 px-3.5 rounded-xl text-[13.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                     layerOrderPreset === preset.id
-                      ? 'bg-[#04898E] text-white'
+                      ? preset.id === 'good'
+                        ? 'bg-[#04898E] text-white'
+                        : 'bg-[#B45309] text-white'
                       : 'bg-white border border-[#C6D5E0] text-[#1D2A35] hover:border-[#04898E]'
                   }`}
                 >
@@ -1448,45 +1475,142 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
               ))}
             </div>
 
-            <div className="relative h-40 rounded-2xl overflow-hidden border border-[#9CD8DB] bg-white">
-              <div
-                className="absolute inset-0 flex items-end justify-center pb-3 pointer-events-none"
-                style={{ zIndex: layerOrderPreset === 'bg_top' ? 1 : 20 }}
-              >
-                <div className="w-24 h-10 rounded-xl bg-[#04898E] text-white font-bold text-[13px] flex items-center justify-center shadow">
-                  Герой и дар
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
+              {/* Visual game preview */}
+              <div className="md:col-span-7 relative h-52 rounded-2xl overflow-hidden border border-[#9CD8DB] bg-[#D9EEF8]">
+                {/* Layer: Background */}
+                <div
+                  className="absolute inset-0 transition-opacity duration-200"
+                  style={{ zIndex: bgZ }}
+                >
+                  <img
+                    src={DEFAULT_IMAGES.background}
+                    alt="Зимний фон игры"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-b from-[#0E3147]/20 via-transparent to-[#0E3147]/25" />
                 </div>
+
+                {/* Layer: Hero, Gift & Ice */}
+                <div
+                  className="absolute inset-0 pointer-events-none"
+                  style={{ zIndex: spritesZ }}
+                >
+                  {/* Falling Gift */}
+                  <div className="absolute top-12 left-[22%] flex flex-col items-center">
+                    <div className="w-11 h-11 rounded-xl bg-[#E11D48] border-2 border-white shadow-md flex items-center justify-center">
+                      <Gift size={22} className="text-[#FDE047]" />
+                    </div>
+                    <span className="mt-1 px-1.5 py-0.5 rounded bg-white/90 text-[11px] font-bold text-[#1D2A35]">
+                      Подарок
+                    </span>
+                  </div>
+
+                  {/* Falling Hazard */}
+                  <div className="absolute top-16 right-[22%] flex flex-col items-center">
+                    <div className="w-10 h-10 rotate-45 rounded-sm bg-[#38BDF8] border-2 border-white shadow-md flex items-center justify-center">
+                      <span className="-rotate-45 text-[14px] font-extrabold text-white leading-none">
+                        *
+                      </span>
+                    </div>
+                    <span className="mt-2 px-1.5 py-0.5 rounded bg-white/90 text-[11px] font-bold text-[#1D2A35]">
+                      Льдина
+                    </span>
+                  </div>
+
+                  {/* Hero at bottom */}
+                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center">
+                    <div className="w-14 h-14 rounded-2xl bg-white border-2 border-[#04898E] shadow-lg overflow-hidden">
+                      <img
+                        src={DEFAULT_IMAGES.player}
+                        alt="Герой игры"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <span className="mt-1 px-2 py-0.5 rounded bg-[#04898E] text-white text-[11px] font-bold">
+                      Герой
+                    </span>
+                  </div>
+                </div>
+
+                {/* Ghost hint when sprites are hidden behind background */}
+                {layerOrderPreset === 'bg_top' && (
+                  <div
+                    className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                    style={{ zIndex: 25 }}
+                  >
+                    <div className="px-3.5 py-2 rounded-xl border-2 border-dashed border-white bg-[#1D2A35]/70 text-white text-[13px] font-semibold">
+                      Герой и подарок спрятались за фоном
+                    </div>
+                  </div>
+                )}
+
+                {/* Layer: HUD (Score & Lives) */}
+                <div
+                  className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none"
+                  style={{ zIndex: hudZ }}
+                >
+                  <span className="px-3 py-1 rounded-lg bg-white/95 border border-[#C6D5E0] text-[13px] font-bold text-[#1D2A35] shadow-sm tabular-nums">
+                    Очки: 5
+                  </span>
+                  <span className="px-3 py-1 rounded-lg bg-white/95 border border-[#C6D5E0] text-[13px] font-bold text-[#B83A3A] shadow-sm inline-flex items-center gap-1">
+                    <Heart size={13} fill="currentColor" />
+                    <Heart size={13} fill="currentColor" />
+                    <Heart size={13} fill="currentColor" />
+                  </span>
+                </div>
+
+                {/* Ghost hint when HUD is hidden behind background */}
+                {layerOrderPreset === 'hud_bottom' && (
+                  <div
+                    className="absolute top-3 left-3 right-3 flex items-center justify-center pointer-events-none"
+                    style={{ zIndex: 25 }}
+                  >
+                    <div className="px-3 py-1 rounded-lg border-2 border-dashed border-white bg-[#1D2A35]/75 text-white text-[12.5px] font-semibold">
+                      Очки и жизни спрятались за фоном
+                    </div>
+                  </div>
+                )}
               </div>
 
-              <div
-                className="absolute inset-0 bg-gradient-to-b from-[#A9D9EE] via-[#CFEBF7] to-[#EFF7FC] flex items-center justify-center text-[#3D6A80] font-semibold text-[14px]"
-                style={{ zIndex: layerOrderPreset === 'good' ? 10 : 15 }}
-              >
-                Зимний фон
-              </div>
-
-              <div
-                className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none"
-                style={{ zIndex: layerOrderPreset === 'hud_bottom' ? 5 : 30 }}
-              >
-                <span className="px-3 py-1 rounded-lg bg-white/95 border border-[#C6D5E0] font-mono text-[13.5px] font-bold text-[#1D2A35] shadow-xs">
-                  score: 5
-                </span>
-                <span className="px-3 py-1 rounded-lg bg-white/95 border border-[#C6D5E0] font-mono text-[13.5px] font-bold text-[#B83A3A] shadow-xs">
-                  ♥♥♥
-                </span>
+              {/* Explicit Layer Stack Diagram (Top -> Bottom) */}
+              <div className="md:col-span-5 flex flex-col justify-between gap-2 bg-white border border-[#DCE6EE] rounded-2xl p-3">
+                <div className="text-[12px] font-bold text-[#566875]">
+                  Как слои лежат друг на друге
+                </div>
+                <div className="space-y-2">
+                  {layerOrder.map((layer) => (
+                    <div
+                      key={layer.z}
+                      className={`px-3 py-2 rounded-xl border text-[13px] ${
+                        layer.ok
+                          ? 'bg-[#F4F8FB] border-[#DCE6EE] text-[#1D2A35]'
+                          : 'bg-[#FFF3E8] border-[#E7BFA0] text-[#91430F]'
+                      }`}
+                    >
+                      <div className="text-[11px] font-semibold opacity-80">{layer.role}</div>
+                      <div className="font-bold leading-snug">{layer.name}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="text-[11.5px] text-[#6B7E8C]">
+                  Верхний слой всегда перекрывает нижние.
+                </div>
               </div>
             </div>
 
-            <div className="text-[15.5px] font-medium text-[#2A3C49]">
+            <div className="text-[15px] font-medium text-[#2A3C49]">
               {layerOrderPreset === 'good'
-                ? '✓ Всё видно: спокойный фон сзади, герой в центре, HUD поверх всего.'
+                ? '✓ Всё видно: зимний фон сзади, поверх него бегает герой и падают подарок со льдиной, а счёт и жизни всегда сверху.'
                 : layerOrderPreset === 'bg_top'
-                ? '⚠ Фон нарисовался поверх героя — персонаж исчез за фоном!'
-                : '⚠ Фон накрыл HUD — очки и сердечки пропали!'}
+                ? '⚠ Фон нарисовался поверх героя — играть невозможно, потому что персонажа и подарка не видно!'
+                : '⚠ Фон накрыл счёт и жизни — игрок не понимает, сколько у него очков и сердечек!'}
             </div>
           </div>
         );
+      }
 
       default:
         return (

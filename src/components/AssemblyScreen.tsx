@@ -54,7 +54,7 @@ const CORE_SLOTS: {
   { slotId: 'hazard', label: 'Льдина', icon: <Snowflake size={28} /> },
 ];
 
-const FIGMA_EXPORT_SCREENSHOT = '/assets/aistudio/________-20261227-005827_2b30f15a.jpg';
+const FIGMA_EXPORT_SCREENSHOT = 'assets/aistudio/________-20261227-005827_2b30f15a.jpg';
 const ACCEPTED_MIME = ['image/png', 'image/webp', 'image/jpeg'];
 
 export const AssemblyScreen: React.FC<AssemblyScreenProps> = ({

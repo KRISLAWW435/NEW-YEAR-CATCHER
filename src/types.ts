@@ -2,15 +2,15 @@ export const SCHEMA_VERSION = 1;
 export const APP_VERSION = '1.0.0';
 
 export const DEFAULT_IMAGES = {
-  hero: '/src/assets/images/hero_winter_arcade_1798278643905.jpg',
-  wallpaper: '/src/assets/images/winter_wallpaper_bg_1798279358122.jpg',
-  innerBg: '/src/assets/images/inner_winter_bg_1798280134386.jpg',
-  frostTexture: '/src/assets/images/frost_glass_texture_1798279358766.jpg',
-  player: '/src/assets/images/sprite_player_1798278644447.jpg',
-  gift: '/src/assets/images/sprite_gift_1798278644255.jpg',
-  background: '/src/assets/images/bg_winter_scene_1798278648292.jpg',
-  bonus: '/src/assets/images/sprite_bonus_1798278645982.jpg',
-  hazard: '/src/assets/images/sprite_hazard_1798278644327.jpg',
+  hero: 'src/assets/images/hero_winter_arcade_1798278643905.jpg',
+  wallpaper: 'src/assets/images/winter_wallpaper_bg_1798279358122.jpg',
+  innerBg: 'src/assets/images/inner_winter_bg_1798280134386.jpg',
+  frostTexture: 'src/assets/images/frost_glass_texture_1798279358766.jpg',
+  player: 'src/assets/images/sprite_player_1798278644447.jpg',
+  gift: 'src/assets/images/sprite_gift_1798278644255.jpg',
+  background: 'src/assets/images/bg_winter_scene_1798278648292.jpg',
+  bonus: 'src/assets/images/sprite_bonus_1798278645982.jpg',
+  hazard: 'src/assets/images/sprite_hazard_1798278644327.jpg',
 } as const;
 
 export type ScreenId =
