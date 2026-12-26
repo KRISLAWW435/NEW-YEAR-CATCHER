@@ -1,0 +1,594 @@
+ommitted
+3 minutes ago
+·
+fix: update asset paths and UI components for correct loading
+main
+1 parent 
+10cddfc
+ commit 
+1316e51
+13 files changed
+
++245
+-68
+Lines changed: 245 additions & 68 deletions
+File tree
+Filter files…
+.github/workflows
+deploy.yml
+public
+.nojekyll
+assets/aistudio
+________-20261227-013645_28653a69.jpg
+src
+assets/cursors
+mitten-default.png
+mitten-pointer.png
+components
+AssemblyScreen.tsx
+AssetStudio.tsx
+DiagnosticScreen.tsx
+data
+curriculum.ts
+index.css
+services
+soundEffects.ts
+types.ts
+vite.config.ts
+Search within code
+ 
+‎.github/workflows/deploy.yml‎
++52
+Lines changed: 52 additions & 0 deletions
+Original file line number	Diff line number	Diff line change
+@@ -0,0 +1,52 @@
+name: Deploy to GitHub Pages
+on:
+  push:
+    branches: ['main']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Type check
+        run: npm run lint
+      - name: Build
+        run: npm run build
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./dist
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+‎public/.nojekyll‎
+Whitespace-only changes.
+‎public/assets/aistudio/________-20261227-013645_28653a69.jpg‎
+36.7 KB
+
+
+
+‎src/assets/cursors/mitten-default.png‎
+3.2 KB
+
+
+
+‎src/assets/cursors/mitten-pointer.png‎
+3.67 KB
+
+
+
+‎src/components/AssemblyScreen.tsx‎
++1
+-1
+Lines changed: 1 addition & 1 deletion
+Original file line number	Diff line number	Diff line change
+@@ -54,7 +54,7 @@ const CORE_SLOTS: {
+  { slotId: 'hazard', label: 'Льдина', icon: <Snowflake size={28} /> },
+];
+
+const FIGMA_EXPORT_SCREENSHOT = '/assets/aistudio/________-20261227-005827_2b30f15a.jpg';
+const FIGMA_EXPORT_SCREENSHOT = 'assets/aistudio/________-20261227-005827_2b30f15a.jpg';
+const ACCEPTED_MIME = ['image/png', 'image/webp', 'image/jpeg'];
+
+export const AssemblyScreen: React.FC<AssemblyScreenProps> = ({
+‎src/components/AssetStudio.tsx‎
++6
+-6
+Lines changed: 6 additions & 6 deletions
+Original file line number	Diff line number	Diff line change
+@@ -94,47 +94,47 @@ const READY_ASSET_LIBRARY: ReadyLibraryItem[] = [
+    slotId: 'background',
+    label: 'Зимний лес',
+    fileName: 'winter_forest_bg.png',
+    src: '/src/assets/images/fallback_winter_bg_1798315143020.jpg',
+    src: 'src/assets/images/fallback_winter_bg_1798315143020.jpg',
+    removeWhiteBg: false,
+  },
+  {
+    id: 'lib-hero-snowman',
+    slotId: 'player',
+    label: 'Снеговик',
+    fileName: 'hero_snowman.png',
+    src: '/src/assets/images/fallback_hero_snowman_1798315143623.jpg',
+    src: 'src/assets/images/fallback_hero_snowman_1798315143623.jpg',
+    removeWhiteBg: true,
+  },
+  {
+    id: 'lib-hero-penguin',
+    slotId: 'player',
+    label: 'Пингвин',
+    fileName: 'hero_penguin.png',
+    src: '/src/assets/images/fallback_hero_penguin_1798315144336.jpg',
+    src: 'src/assets/images/fallback_hero_penguin_1798315144336.jpg',
+    removeWhiteBg: true,
+  },
+  {
+    id: 'lib-gift-box',
+    slotId: 'gift',
+    label: 'Коробка с бантом',
+    fileName: 'gift_box.png',
+    src: '/src/assets/images/fallback_gift_box_1798315146516.jpg',
+    src: 'src/assets/images/fallback_gift_box_1798315146516.jpg',
+    removeWhiteBg: true,
+  },
+  {
+    id: 'lib-gift-bag',
+    slotId: 'gift',
+    label: 'Мешочек',
+    fileName: 'gift_bag.png',
+    src: '/src/assets/images/fallback_gift_bag_1798315144496.jpg',
+    src: 'src/assets/images/fallback_gift_bag_1798315144496.jpg',
+    removeWhiteBg: true,
+  },
+  {
+    id: 'lib-hazard-ice',
+    slotId: 'hazard',
+    label: 'Ледяная глыба',
+    fileName: 'hazard_icicle.png',
+    src: '/src/assets/images/fallback_ice_hazard_1798315144842.jpg',
+    src: 'src/assets/images/fallback_ice_hazard_1798315144842.jpg',
+    removeWhiteBg: true,
+  },
+];
+‎src/components/DiagnosticScreen.tsx‎
++160
+-36
+Lines changed: 160 additions & 36 deletions
+Original file line number	Diff line number	Diff line change
+@@ -24,6 +24,7 @@ import {
+} from 'lucide-react';
+import { DIAGNOSTIC_TASKS } from '../data/curriculum';
+import {
+  DEFAULT_IMAGES,
+  DiagnosticAnswer,
+  DiagnosticTaskDef,
+  FriendlyPythonError,
+@@ -1373,13 +1374,14 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
+              <div className="flex justify-around items-center pt-1">
+                <div className="flex flex-col items-center gap-1">
+                  <div
+                    className={`w-12 h-12 flex items-center justify-center font-bold text-[12px] shadow-sm transition-all ${
+                    className={`px-2.5 h-12 flex items-center justify-center gap-1 font-bold text-[12px] shadow-sm transition-all ${
+                      itemsDistinct
+                        ? 'rounded-2xl bg-[#F59E0B] text-white border-2 border-[#B45309]'
+                        : 'rounded-xl bg-[#6EC1DE] text-[#123336] border-2 border-[#3C95B5]'
+                    }`}
+                  >
+                    Дар
+                    <Gift size={14} className="shrink-0" />
+                    <span>Подарок</span>
+                  </div>
+                </div>
+                <div className="flex flex-col items-center gap-1">
+@@ -1403,7 +1405,7 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
+                      : 'bg-white border border-[#CBD5E1] shadow-sm rounded-sm'
+                  }`}
+                >
+                  <div className="w-9 h-9 rounded-full bg-[#04898E] border-2 border-white shadow-sm flex items-center justify-center text-white text-[11px] font-extrabold">
+                  <div className="w-10 h-10 rounded-full bg-[#04898E] border-2 border-white shadow-sm flex items-center justify-center text-white text-[11px] font-extrabold">
+                    Герой
+                  </div>
+                </div>
+@@ -1420,14 +1422,37 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
+          </div>
+        );
+
+      case 'design_layers':
+      case 'design_layers': {
+        const layerOrder =
+          layerOrderPreset === 'good'
+            ? [
+                { z: 3, role: 'Сверху (слой 3)', name: 'Очки и жизни (HUD)', ok: true },
+                { z: 2, role: 'Посередине (слой 2)', name: 'Герой, подарок и льдина', ok: true },
+                { z: 1, role: 'Сзади (слой 1)', name: 'Зимний фон', ok: true },
+              ]
+            : layerOrderPreset === 'bg_top'
+            ? [
+                { z: 3, role: 'Сверху (слой 3)', name: 'Очки и жизни (HUD)', ok: true },
+                { z: 2, role: 'Посередине (слой 2)', name: 'Зимний фон — закрыл всё снизу', ok: false },
+                { z: 1, role: 'Сзади (слой 1)', name: 'Герой и подарок (спрятаны!)', ok: false },
+              ]
+            : [
+                { z: 3, role: 'Сверху (слой 3)', name: 'Герой, подарок и льдина', ok: true },
+                { z: 2, role: 'Посередине (слой 2)', name: 'Зимний фон — закрыл счёт', ok: false },
+                { z: 1, role: 'Сзади (слой 1)', name: 'Очки и жизни (спрятаны!)', ok: false },
+              ];
+        const bgZ = layerOrderPreset === 'good' ? 10 : 20;
+        const spritesZ = layerOrderPreset === 'bg_top' ? 5 : 30;
+        const hudZ = layerOrderPreset === 'hud_bottom' ? 5 : 40;
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {[
+                { id: 'good' as const, label: '1. Фон → 2. Герой → 3. HUD' },
+                { id: 'bg_top' as const, label: 'Герой → Фон → HUD' },
+                { id: 'hud_bottom' as const, label: 'HUD → Фон → Герой' },
+                { id: 'good' as const, label: 'Правильно: Фон → Герой → Счёт' },
+                { id: 'bg_top' as const, label: 'Ошибка: Фон поверх героя' },
+                { id: 'hud_bottom' as const, label: 'Ошибка: Фон поверх счёта' },
+              ].map((preset) => (
+                <button
+                  key={preset.id}
+@@ -1436,9 +1461,11 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
+                    setLayerOrderPreset(preset.id);
+                    markDemoTried();
+                  }}
+                  className={`h-10 px-3.5 rounded-xl text-[14px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  className={`h-10 px-3.5 rounded-xl text-[13.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                    layerOrderPreset === preset.id
+                      ? 'bg-[#04898E] text-white'
+                      ? preset.id === 'good'
+                        ? 'bg-[#04898E] text-white'
+                        : 'bg-[#B45309] text-white'
+                      : 'bg-white border border-[#C6D5E0] text-[#1D2A35] hover:border-[#04898E]'
+                  }`}
+                >
+@@ -1448,45 +1475,142 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
+              ))}
+            </div>
+
+            <div className="relative h-40 rounded-2xl overflow-hidden border border-[#9CD8DB] bg-white">
+              <div
+                className="absolute inset-0 flex items-end justify-center pb-3 pointer-events-none"
+                style={{ zIndex: layerOrderPreset === 'bg_top' ? 1 : 20 }}
+              >
+                <div className="w-24 h-10 rounded-xl bg-[#04898E] text-white font-bold text-[13px] flex items-center justify-center shadow">
+                  Герой и дар
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-stretch">
+              {/* Visual game preview */}
+              <div className="md:col-span-7 relative h-52 rounded-2xl overflow-hidden border border-[#9CD8DB] bg-[#D9EEF8]">
+                {/* Layer: Background */}
+                <div
+                  className="absolute inset-0 transition-opacity duration-200"
+                  style={{ zIndex: bgZ }}
+                >
+                  <img
+                    src={DEFAULT_IMAGES.background}
+                    alt="Зимний фон игры"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-b from-[#0E3147]/20 via-transparent to-[#0E3147]/25" />
+                </div>
+              </div>
+
+              <div
+                className="absolute inset-0 bg-gradient-to-b from-[#A9D9EE] via-[#CFEBF7] to-[#EFF7FC] flex items-center justify-center text-[#3D6A80] font-semibold text-[14px]"
+                style={{ zIndex: layerOrderPreset === 'good' ? 10 : 15 }}
+              >
+                Зимний фон
+                {/* Layer: Hero, Gift & Ice */}
+                <div
+                  className="absolute inset-0 pointer-events-none"
+                  style={{ zIndex: spritesZ }}
+                >
+                  {/* Falling Gift */}
+                  <div className="absolute top-12 left-[22%] flex flex-col items-center">
+                    <div className="w-11 h-11 rounded-xl bg-[#E11D48] border-2 border-white shadow-md flex items-center justify-center">
+                      <Gift size={22} className="text-[#FDE047]" />
+                    </div>
+                    <span className="mt-1 px-1.5 py-0.5 rounded bg-white/90 text-[11px] font-bold text-[#1D2A35]">
+                      Подарок
+                    </span>
+                  </div>
+                  {/* Falling Hazard */}
+                  <div className="absolute top-16 right-[22%] flex flex-col items-center">
+                    <div className="w-10 h-10 rotate-45 rounded-sm bg-[#38BDF8] border-2 border-white shadow-md flex items-center justify-center">
+                      <span className="-rotate-45 text-[14px] font-extrabold text-white leading-none">
+                        *
+                      </span>
+                    </div>
+                    <span className="mt-2 px-1.5 py-0.5 rounded bg-white/90 text-[11px] font-bold text-[#1D2A35]">
+                      Льдина
+                    </span>
+                  </div>
+                  {/* Hero at bottom */}
+                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex flex-col items-center">
+                    <div className="w-14 h-14 rounded-2xl bg-white border-2 border-[#04898E] shadow-lg overflow-hidden">
+                      <img
+                        src={DEFAULT_IMAGES.player}
+                        alt="Герой игры"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <span className="mt-1 px-2 py-0.5 rounded bg-[#04898E] text-white text-[11px] font-bold">
+                      Герой
+                    </span>
+                  </div>
+                </div>
+                {/* Ghost hint when sprites are hidden behind background */}
+                {layerOrderPreset === 'bg_top' && (
+                  <div
+                    className="absolute inset-0 flex items-center justify-center pointer-events-none"
+                    style={{ zIndex: 25 }}
+                  >
+                    <div className="px-3.5 py-2 rounded-xl border-2 border-dashed border-white bg-[#1D2A35]/70 text-white text-[13px] font-semibold">
+                      Герой и подарок спрятались за фоном
+                    </div>
+                  </div>
+                )}
+                {/* Layer: HUD (Score & Lives) */}
+                <div
+                  className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none"
+                  style={{ zIndex: hudZ }}
+                >
+                  <span className="px-3 py-1 rounded-lg bg-white/95 border border-[#C6D5E0] text-[13px] font-bold text-[#1D2A35] shadow-sm tabular-nums">
+                    Очки: 5
+                  </span>
+                  <span className="px-3 py-1 rounded-lg bg-white/95 border border-[#C6D5E0] text-[13px] font-bold text-[#B83A3A] shadow-sm inline-flex items-center gap-1">
+                    <Heart size={13} fill="currentColor" />
+                    <Heart size={13} fill="currentColor" />
+                    <Heart size={13} fill="currentColor" />
+                  </span>
+                </div>
+                {/* Ghost hint when HUD is hidden behind background */}
+                {layerOrderPreset === 'hud_bottom' && (
+                  <div
+                    className="absolute top-3 left-3 right-3 flex items-center justify-center pointer-events-none"
+                    style={{ zIndex: 25 }}
+                  >
+                    <div className="px-3 py-1 rounded-lg border-2 border-dashed border-white bg-[#1D2A35]/75 text-white text-[12.5px] font-semibold">
+                      Очки и жизни спрятались за фоном
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div
+                className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none"
+                style={{ zIndex: layerOrderPreset === 'hud_bottom' ? 5 : 30 }}
+              >
+                <span className="px-3 py-1 rounded-lg bg-white/95 border border-[#C6D5E0] font-mono text-[13.5px] font-bold text-[#1D2A35] shadow-xs">
+                  score: 5
+                </span>
+                <span className="px-3 py-1 rounded-lg bg-white/95 border border-[#C6D5E0] font-mono text-[13.5px] font-bold text-[#B83A3A] shadow-xs">
+                  ♥♥♥
+                </span>
+              {/* Explicit Layer Stack Diagram (Top -> Bottom) */}
+              <div className="md:col-span-5 flex flex-col justify-between gap-2 bg-white border border-[#DCE6EE] rounded-2xl p-3">
+                <div className="text-[12px] font-bold text-[#566875]">
+                  Как слои лежат друг на друге
+                </div>
+                <div className="space-y-2">
+                  {layerOrder.map((layer) => (
+                    <div
+                      key={layer.z}
+                      className={`px-3 py-2 rounded-xl border text-[13px] ${
+                        layer.ok
+                          ? 'bg-[#F4F8FB] border-[#DCE6EE] text-[#1D2A35]'
+                          : 'bg-[#FFF3E8] border-[#E7BFA0] text-[#91430F]'
+                      }`}
+                    >
+                      <div className="text-[11px] font-semibold opacity-80">{layer.role}</div>
+                      <div className="font-bold leading-snug">{layer.name}</div>
+                    </div>
+                  ))}
+                </div>
+                <div className="text-[11.5px] text-[#6B7E8C]">
+                  Верхний слой всегда перекрывает нижние.
+                </div>
+              </div>
+            </div>
+
+            <div className="text-[15.5px] font-medium text-[#2A3C49]">
+            <div className="text-[15px] font-medium text-[#2A3C49]">
+              {layerOrderPreset === 'good'
+                ? '✓ Всё видно: спокойный фон сзади, герой в центре, HUD поверх всего.'
+                ? '✓ Всё видно: зимний фон сзади, поверх него бегает герой и падают подарок со льдиной, а счёт и жизни всегда сверху.'
+                : layerOrderPreset === 'bg_top'
+                ? '⚠ Фон нарисовался поверх героя — персонаж исчез за фоном!'
+                : '⚠ Фон накрыл HUD — очки и сердечки пропали!'}
+                ? '⚠ Фон нарисовался поверх героя — играть невозможно, потому что персонажа и подарка не видно!'
+                : '⚠ Фон накрыл счёт и жизни — игрок не понимает, сколько у него очков и сердечек!'}
+            </div>
+          </div>
+        );
+      }
+
+      default:
+        return (
+‎src/data/curriculum.ts‎
++4
+-4
+Lines changed: 4 additions & 4 deletions
+Original file line number	Diff line number	Diff line change
+@@ -593,31 +593,31 @@ export const STYLE_ART_MODES: StyleChipOption[] = [
+    shortCode: 'мультяшный',
+    promptEn: 'cute cozy 2D cartoon game art, smooth rounded shapes, soft cel shading, crisp clean outline',
+    mentorTip: 'Отличный выбор! Мультяшные герои отлично читаются даже в маленьком размере.',
+    previewImage: '/src/assets/images/style_example_cartoon_1798320073984.jpg',
+    previewImage: 'src/assets/images/style_example_cartoon_1798320073984.jpg',
+  },
+  {
+    id: 'pixel',
+    label: 'Пиксель-арт',
+    shortCode: 'пиксель',
+    promptEn: 'clean charming 16-bit pixel art game sprite style, crisp pixels, limited colors',
+    mentorTip: 'Настоящая ретро-аркада! Следи, чтобы у всех 4 картинок был один масштаб пикселей.',
+    previewImage: '/src/assets/images/style_example_pixel_1798320074614.jpg',
+    previewImage: 'src/assets/images/style_example_pixel_1798320074614.jpg',
+  },
+  {
+    id: 'watercolor',
+    label: 'Акварельный',
+    shortCode: 'акварель',
+    promptEn: 'gentle storybook watercolor illustration style, soft brush texture, warm highlights',
+    mentorTip: 'Как новогодняя открытка! Попроси мягкую обводку, чтобы Photoroom чисто вырезал края.',
+    previewImage: '/src/assets/images/style_example_watercolor_1798320075181.jpg',
+    previewImage: 'src/assets/images/style_example_watercolor_1798320075181.jpg',
+  },
+  {
+    id: 'flat',
+    label: 'Плоский флэт',
+    shortCode: 'флэт',
+    promptEn: 'modern flat vector 2D game illustration, bold geometric shapes, minimal shading',
+    mentorTip: 'Чистые формы — самый простой вариант для вырезки фона и экспорта в Figma.',
+    previewImage: '/src/assets/images/style_example_flat_1798320075458.jpg',
+    previewImage: 'src/assets/images/style_example_flat_1798320075458.jpg',
+  },
+];
+
+‎src/index.css‎
++4
+-4
+Lines changed: 4 additions & 4 deletions
+Original file line number	Diff line number	Diff line change
+@@ -61,7 +61,7 @@
+html,
+body,
+.cursor-default {
+  cursor: url("/assets/cursors/mitten-default.png") 16 2, auto;
+  cursor: url("./assets/cursors/mitten-default.png") 16 2, auto;
+}
+
+a[href],
+@@ -76,7 +76,7 @@ input[type="range"]:not(:disabled),
+input[type="submit"]:not(:disabled),
+input[type="button"]:not(:disabled),
+.cursor-pointer:not(:disabled):not([aria-disabled="true"]) {
+  cursor: url("/assets/cursors/mitten-pointer.png") 14 2, pointer !important;
+  cursor: url("./assets/cursors/mitten-pointer.png") 14 2, pointer !important;
+}
+
+button:disabled,
+@@ -330,7 +330,7 @@ textarea,
+  content: "";
+  position: absolute;
+  inset: -4px;
+  background-image: url("/src/assets/images/frost_glass_texture_1798279358766.jpg");
+  background-image: url("./assets/images/frost_glass_texture_1798279358766.jpg");
+  background-size: cover;
+  background-position: center;
+  mix-blend-mode: screen;
+@@ -379,7 +379,7 @@ textarea,
+  content: "";
+  position: absolute;
+  inset: -2px;
+  background-image: url("/src/assets/images/frost_glass_texture_1798279358766.jpg");
+  background-image: url("./assets/images/frost_glass_texture_1798279358766.jpg");
+  background-size: 112% auto;
+  background-position: center;
+  mix-blend-mode: screen;
+‎src/services/soundEffects.ts‎
++8
+-8
+Lines changed: 8 additions & 8 deletions
+Original file line number	Diff line number	Diff line change
+@@ -4,19 +4,19 @@ export type FeedbackSoundKind = 'error' | 'success';
+const MUTE_KEY = 'nyc_sound_muted';
+
+const ERROR_AUDIO_URLS = [
+  '/assets/aistudio/doh_r4RZcVw_579dae6b.mp3',
+  '/assets/aistudio/z_uk-proigrysha_574828a8.mp3',
+  '/assets/aistudio/6_sto-k-odnomu-ne-pra_ilnyy-ot_e_b95b3e0e.mp3',
+  'assets/aistudio/doh_r4RZcVw_579dae6b.mp3',
+  'assets/aistudio/z_uk-proigrysha_574828a8.mp3',
+  'assets/aistudio/6_sto-k-odnomu-ne-pra_ilnyy-ot_e_b95b3e0e.mp3',
+];
+
+const SUCCESS_AUDIO_URLS = [
+  '/assets/aistudio/adjara-guju_12805aa3.mp3',
+  '/assets/aistudio/i-just-slap_2660dcd8.mp3',
+  '/assets/aistudio/apple-pay-sound-effect-original_e355a5e6.mp3',
+  '/assets/aistudio/groza-ladoney--priznanie_63cd7a96.mp3',
+  'assets/aistudio/adjara-guju_12805aa3.mp3',
+  'assets/aistudio/i-just-slap_2660dcd8.mp3',
+  'assets/aistudio/apple-pay-sound-effect-original_e355a5e6.mp3',
+  'assets/aistudio/groza-ladoney--priznanie_63cd7a96.mp3',
+];
+
+const CLICK_AUDIO_URL = '/assets/aistudio/75305337ef8f53f_e11ff4fd.mp3';
+const CLICK_AUDIO_URL = 'assets/aistudio/75305337ef8f53f_e11ff4fd.mp3';
+
+class SoundEffectsService {
+  private ctx: AudioContext | null = null;
+‎src/types.ts‎
++9
+-9
+Lines changed: 9 additions & 9 deletions
+Original file line number	Diff line number	Diff line change
+@@ -2,15 +2,15 @@ export const SCHEMA_VERSION = 1;
+export const APP_VERSION = '1.0.0';
+
+export const DEFAULT_IMAGES = {
+  hero: '/src/assets/images/hero_winter_arcade_1798278643905.jpg',
+  wallpaper: '/src/assets/images/winter_wallpaper_bg_1798279358122.jpg',
+  innerBg: '/src/assets/images/inner_winter_bg_1798280134386.jpg',
+  frostTexture: '/src/assets/images/frost_glass_texture_1798279358766.jpg',
+  player: '/src/assets/images/sprite_player_1798278644447.jpg',
+  gift: '/src/assets/images/sprite_gift_1798278644255.jpg',
+  background: '/src/assets/images/bg_winter_scene_1798278648292.jpg',
+  bonus: '/src/assets/images/sprite_bonus_1798278645982.jpg',
+  hazard: '/src/assets/images/sprite_hazard_1798278644327.jpg',
+  hero: 'src/assets/images/hero_winter_arcade_1798278643905.jpg',
+  wallpaper: 'src/assets/images/winter_wallpaper_bg_1798279358122.jpg',
+  innerBg: 'src/assets/images/inner_winter_bg_1798280134386.jpg',
+  frostTexture: 'src/assets/images/frost_glass_texture_1798279358766.jpg',
+  player: 'src/assets/images/sprite_player_1798278644447.jpg',
+  gift: 'src/assets/images/sprite_gift_1798278644255.jpg',
+  background: 'src/assets/images/bg_winter_scene_1798278648292.jpg',
+  bonus: 'src/assets/images/sprite_bonus_1798278645982.jpg',
+  hazard: 'src/assets/images/sprite_hazard_1798278644327.jpg',
+} as const;
+
+export type ScreenId =
+‎vite.config.ts‎
++1
+Lines changed: 1 addition & 0 deletions
+Original file line number	Diff line number	Diff line change
+@@ -6,6 +6,7 @@ import {defineConfig} from 'vite';
+
+export default defineConfig(() => {
+  return {
+    base: './',
+    plugins: [
+      react(),
+      tailwindcss(),
+0 commit comments
+Comments
+0
