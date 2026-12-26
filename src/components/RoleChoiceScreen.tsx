@@ -113,7 +113,7 @@ export const RoleChoiceScreen: React.FC<RoleChoiceScreenProps> = ({
               </div>
               <div className="grid grid-cols-4 gap-2 text-center font-mono text-[12px]">
                 <div className="p-2 rounded-xl bg-white border border-[#DCE6EE]">
-                  <div className="font-bold text-[#026468]">9:16</div>
+                  <div className="font-bold text-[#026468]">4:3</div>
                   <div className="font-sans text-[#455A69] mt-0.5 truncate">Фон</div>
                 </div>
                 <div className="p-2 rounded-xl bg-white border border-[#DCE6EE]">

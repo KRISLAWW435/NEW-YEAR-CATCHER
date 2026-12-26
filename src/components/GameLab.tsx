@@ -1603,6 +1603,27 @@ export const GameLab: React.FC<GameLabProps> = ({
             {task.explainIntro || task.goal}
           </p>
 
+          {task.id === 'task-1' && (
+            <div className="rounded-2xl bg-[#F4F8FB] border border-[#DCE6EE] px-5 py-4 space-y-2.5">
+              <div className="text-[14px] font-bold text-[#1D2A35]">
+                Мостик к игре: не пугайся слов <code className="font-mono text-[#026468]">update</code> и <code className="font-mono text-[#026468]">dt</code>
+              </div>
+              <div className="space-y-1.5 text-[14.5px] leading-relaxed text-[#334654]">
+                <div>
+                  <code className="font-mono font-semibold text-[#026468]">def update(dt):</code>{' '}
+                  — движок сам запускает этот блок примерно 60 раз в секунду, как кадры в мультике.
+                </div>
+                <div>
+                  <code className="font-mono font-semibold text-[#026468]">dt</code>{' '}
+                  — маленький кусочек секунды, чтобы герой ехал одинаково плавно на быстром и медленном компьютере.
+                </div>
+              </div>
+              <div className="pt-1 text-[13px] font-mono font-semibold text-[#455A69] tabular-nums">
+                60 кадров/с · dt ≈ 0.016 с · 300 × 0.016 ≈ 5 px за кадр
+              </div>
+            </div>
+          )}
+
           {/* Clean study block: first the exact code lines, then concise breakdown with examples */}
           {(task.rememberRule || task.rememberCode) && (
             <div className="rounded-2xl bg-[#E8F6F7] border border-[#A5DBDE] p-5 md:p-6 space-y-4">

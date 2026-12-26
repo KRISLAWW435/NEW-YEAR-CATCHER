@@ -332,7 +332,7 @@ export const AssetStudio: React.FC<AssetStudioProps> = ({
     const conceptText = partsEn.join(', ') || tpl.title;
 
     if (tpl.slotId === 'background') {
-      return `[${styleConfig.styleCode}] ${stylePromptBase}, ${conceptText}, vertical 9:16 composition, no characters, no text, calm open bottom area`;
+      return `[${styleConfig.styleCode}] ${stylePromptBase}, ${conceptText}, horizontal 4:3 landscape composition, no characters, no text, calm open bottom area`;
     }
     const artText = styleConfig.artStyleCustom.trim() || selectedArt.promptEn;
     const paletteText = styleConfig.paletteCustom.trim() || selectedPalette.promptEn;
@@ -1242,7 +1242,7 @@ export const AssetStudio: React.FC<AssetStudioProps> = ({
                 <span className="relative z-10">Зафиксировать стиль → к фону</span>
               </button>
               <div className="text-center text-[12.5px] text-[#566875]">
-                Дальше: Фон (9:16) · Герой (1:1) · Подарок (1:1) · Льдина (1:1)
+                Дальше: Фон (4:3) · Герой (1:1) · Подарок (1:1) · Льдина (1:1)
               </div>
             </div>
           </section>

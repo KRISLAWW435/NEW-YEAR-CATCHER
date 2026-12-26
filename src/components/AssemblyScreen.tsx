@@ -39,8 +39,29 @@ interface CheckItem {
   id: string;
   label: string;
   passed: boolean;
+  softNote?: string;
   fixTaskId?: string;
   fixLabel?: string;
+}
+
+function stripPythonComments(code: string): string {
+  return code
+    .split('\n')
+    .map((line) => {
+      let quote: string | null = null;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (quote) {
+          if (ch === '\\') i++;
+          else if (ch === quote) quote = null;
+        } else {
+          if (ch === '"' || ch === "'") quote = ch;
+          else if (ch === '#') return line.slice(0, i);
+        }
+      }
+      return line;
+    })
+    .join('\n');
 }
 
 const CORE_SLOTS: {
@@ -251,69 +272,93 @@ export const AssemblyScreen: React.FC<AssemblyScreenProps> = ({
     setUploadStatus({ ok: true, text: 'Подключены стандартные зимние картинки — можно играть!' });
   };
 
+  const probes = useMemo(() => {
+    const cleanCode = stripPythonComments(code);
+    const movement = sharedPythonRuntime.probeMovementControls(code);
+    const giftRespawn = sharedPythonRuntime.probeGiftRespawns(code, 10);
+    const giftOverlap = sharedPythonRuntime.probeGiftOverlapEffects(code);
+    const hazard = sharedPythonRuntime.probeHazardCollision(code);
+    const uniqueRespawnXs = new Set(giftRespawn.respawnXs);
+    return {
+      cleanCode,
+      movement,
+      giftRespawn,
+      giftOverlap,
+      hazard,
+      giftMovesRandomly: giftRespawn.sampled && giftRespawn.didReset && uniqueRespawnXs.size >= 2,
+    };
+  }, [code]);
+
   const checks: CheckItem[] = useMemo(() => {
     const sprites = snapshot?.sprites ?? [];
+    const { cleanCode, movement, giftOverlap, hazard, giftMovesRandomly } = probes;
     return [
       {
         id: 'player_visible',
         label: 'Персонаж виден на сцене',
-        passed: sprites.some((s) => s.role === 'player'),
+        passed: movement.hasPlayer || sprites.some((s) => s.role === 'player'),
         fixTaskId: 'task-1',
         fixLabel: 'Шаг 1 «Движение»',
       },
       {
         id: 'controls_work',
-        label: 'Управление влево и вправо работает',
-        passed: code.includes('LEFT') && code.includes('RIGHT'),
+        label: 'Управление влево и вправо двигает героя',
+        passed: movement.sampled && movement.movesLeft && movement.movesRight,
         fixTaskId: 'task-1',
         fixLabel: 'Шаг 1 «Движение»',
       },
       {
         id: 'gift_spawns',
         label: 'Подарок падает сверху в случайном месте',
-        passed: sprites.some((s) => s.role === 'gift') && code.includes('random.randint'),
+        passed: giftMovesRandomly,
         fixTaskId: 'task-2',
         fixLabel: 'Шаг 2 «Падение»',
       },
       {
         id: 'collision_works',
-        label: 'Поимка подарка даёт +1 очко',
-        passed: code.includes('overlaps') && code.includes('score'),
+        label: 'Поимка подарка начисляет очки',
+        passed: giftOverlap.sampled && giftOverlap.scoreGrew,
         fixTaskId: 'task-3',
         fixLabel: 'Шаг 3 «Столкновения»',
       },
       {
         id: 'hazard_present',
         label: 'Опасная льдина добавлена на сцену',
-        passed: sprites.some((s) => s.role === 'hazard'),
+        passed: hazard.hasHazard || sprites.some((s) => s.role === 'hazard'),
         fixTaskId: 'task-3',
         fixLabel: 'Шаг 3 «Столкновения»',
       },
       {
         id: 'lives_rule',
         label: 'Жизни отнимаются только от опасной льдины',
-        passed: code.includes('hazard') && code.includes('lives') && code.includes('-='),
+        passed: hazard.sampled && hazard.livesDropped && !giftOverlap.livesDropped,
         fixTaskId: 'task-3',
         fixLabel: 'Шаг 3 «Столкновения»',
       },
       {
         id: 'score_hud',
         label: 'Счёт и сердечки выводятся в HUD',
-        passed: code.includes('set_hud') || (snapshot?.hudCalls ?? 0) > 0,
+        passed: hazard.hudCalled || (snapshot?.hudCalls ?? 0) > 0 || cleanCode.includes('game.set_hud('),
         fixTaskId: 'task-4',
         fixLabel: 'Шаг 4 «Финал»',
       },
       {
         id: 'game_end',
         label: 'Игра завершается при победе или 0 жизней',
-        passed: code.includes('game.end') || code.includes('game.win'),
+        passed: hazard.syntaxOk && (cleanCode.includes('game.end(') || cleanCode.includes('game.win(')),
         fixTaskId: 'task-4',
         fixLabel: 'Шаг 4 «Финал»',
       },
       {
         id: 'restart_ok',
-        label: 'Перезапуск работает без ошибок',
-        passed: restarts >= 0 && !runError,
+        label:
+          restarts > 0
+            ? runError
+              ? 'Перезапуск прошёл с ошибкой'
+              : 'Перезапуск работает без ошибок'
+            : 'Перезапуск ещё не проверялся',
+        softNote: restarts === 0 ? 'Нажми «Играть заново» (необязательно)' : undefined,
+        passed: restarts > 0 && !runError,
       },
       {
         id: 'assets_ready',
@@ -321,7 +366,7 @@ export const AssemblyScreen: React.FC<AssemblyScreenProps> = ({
         passed: assets.length >= 4,
       },
     ];
-  }, [snapshot, code, assets, restarts, runError]);
+  }, [snapshot, probes, assets, restarts, runError]);
 
   const passedIds = checks.filter((c) => c.passed).map((c) => c.id);
   const customCoreCount = CORE_SLOTS.filter((s) =>
@@ -615,15 +660,22 @@ export const AssemblyScreen: React.FC<AssemblyScreenProps> = ({
                     : 'bg-[#F9FBFD] border-[#E5EDF2]'
                 }`}
               >
-                <div className="flex items-center gap-2.5 text-[14px]">
+                <div className="flex items-start gap-2.5 text-[14px]">
                   {c.passed ? (
-                    <CheckCircle2 size={17} className="text-[#1E8261] shrink-0" />
+                    <CheckCircle2 size={17} className="text-[#1E8261] shrink-0 mt-0.5" />
                   ) : (
-                    <Circle size={17} className="text-[#94A6B2] shrink-0" />
+                    <Circle size={17} className="text-[#94A6B2] shrink-0 mt-0.5" />
                   )}
-                  <span className={c.passed ? 'text-[#164A37] font-medium' : 'text-[#3D4E5B]'}>
-                    {c.label}
-                  </span>
+                  <div className="flex flex-col">
+                    <span className={c.passed ? 'text-[#164A37] font-medium' : 'text-[#3D4E5B]'}>
+                      {c.label}
+                    </span>
+                    {c.softNote && (
+                      <span className="text-[12px] text-[#6B8090] mt-0.5">
+                        {c.softNote}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 {!c.passed && c.fixTaskId && (
                   <button

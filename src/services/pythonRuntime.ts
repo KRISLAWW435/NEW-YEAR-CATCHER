@@ -343,13 +343,14 @@ if "update" in globals():
 
   /**
    * Simulates overlapping player and gift twice in a silent headless engine
-   * to verify score growth, popup feedback, and catch sound independently.
+   * to verify score growth, popup feedback, catch sound, and that gifts do not cost lives.
    */
   probeGiftOverlapEffects(code: string): {
     sampled: boolean;
     scoreGrew: boolean;
     popupShown: boolean;
     catchSoundPlayed: boolean;
+    livesDropped: boolean;
   } {
     try {
       const probeEngine = new GameEngine();
@@ -358,13 +359,14 @@ if "update" in globals():
       let scoreGrew = false;
       let popupShown = false;
       let catchSoundPlayed = false;
+      let livesDropped = false;
 
       const res = this.runLocalPython(code, probeEngine, false, (stepFn) => {
         if (!probeEngine.alignSpritesForOverlap('player', 'gift')) return;
         sampled = true;
         // Move hazard safely out of the way so hazard overlap doesn't interfere
         probeEngine.setSpritesY('hazard', -500);
-        const startScore = probeEngine.getSnapshot().score;
+        const startSnap = probeEngine.getSnapshot();
         stepFn(0.016);
         const afterFirst = probeEngine.getSnapshot();
         probeEngine.alignSpritesForOverlap('player', 'gift');
@@ -372,17 +374,117 @@ if "update" in globals():
         stepFn(0.016);
         const afterSecond = probeEngine.getSnapshot();
 
-        scoreGrew = afterFirst.score > startScore && afterSecond.score > afterFirst.score;
+        scoreGrew = afterFirst.score > startSnap.score && afterSecond.score > afterFirst.score;
         popupShown = afterSecond.popupCalls > 0;
         catchSoundPlayed = probeEngine.getSoundsPlayed().includes('catch');
+        livesDropped = afterSecond.lives < startSnap.lives;
       });
 
       if (!res.ok) {
-        return { sampled: false, scoreGrew: false, popupShown: false, catchSoundPlayed: false };
+        return { sampled: false, scoreGrew: false, popupShown: false, catchSoundPlayed: false, livesDropped: false };
       }
-      return { sampled, scoreGrew, popupShown, catchSoundPlayed };
+      return { sampled, scoreGrew, popupShown, catchSoundPlayed, livesDropped };
     } catch {
-      return { sampled: false, scoreGrew: false, popupShown: false, catchSoundPlayed: false };
+      return { sampled: false, scoreGrew: false, popupShown: false, catchSoundPlayed: false, livesDropped: false };
+    }
+  }
+
+  /**
+   * Simulates pressing LEFT and RIGHT virtual keys in a silent headless engine
+   * to verify player.x actually moves left and right.
+   */
+  probeMovementControls(code: string): {
+    sampled: boolean;
+    movesLeft: boolean;
+    movesRight: boolean;
+    hasPlayer: boolean;
+  } {
+    try {
+      const probeEngine = new GameEngine();
+      probeEngine.setSilent(true);
+      let sampled = false;
+      let hasPlayer = false;
+      let movesLeft = false;
+      let movesRight = false;
+
+      const res = this.runLocalPython(code, probeEngine, false, (stepFn) => {
+        const player = probeEngine.getSpritesByRole('player')[0];
+        if (!player) return;
+        hasPlayer = true;
+        sampled = true;
+        // Place player comfortably in the middle so clamps don't block movement
+        player.x = 300;
+        const startX = player.x;
+        probeEngine.setVirtualKey('LEFT', true);
+        probeEngine.setVirtualKey('RIGHT', false);
+        stepFn(0.016);
+        movesLeft = player.x < startX - 0.5;
+
+        player.x = 300;
+        const rightStartX = player.x;
+        probeEngine.setVirtualKey('LEFT', false);
+        probeEngine.setVirtualKey('RIGHT', true);
+        stepFn(0.016);
+        movesRight = player.x > rightStartX + 0.5;
+
+        probeEngine.setVirtualKey('LEFT', false);
+        probeEngine.setVirtualKey('RIGHT', false);
+      });
+
+      if (!res.ok) {
+        return { sampled: false, movesLeft: false, movesRight: false, hasPlayer: false };
+      }
+      return { sampled, movesLeft, movesRight, hasPlayer };
+    } catch {
+      return { sampled: false, movesLeft: false, movesRight: false, hasPlayer: false };
+    }
+  }
+
+  /**
+   * Simulates overlapping player and hazard (with gift out of the way)
+   * to verify lives actually decrease on collision with the hazard.
+   */
+  probeHazardCollision(code: string): {
+    sampled: boolean;
+    hasHazard: boolean;
+    livesDropped: boolean;
+    hudCalled: boolean;
+    syntaxOk: boolean;
+  } {
+    try {
+      const probeEngine = new GameEngine();
+      probeEngine.setSilent(true);
+      let sampled = false;
+      let hasHazard = false;
+      let livesDropped = false;
+      let hudCalled = false;
+
+      const res = this.runLocalPython(code, probeEngine, false, (stepFn) => {
+        const hazards = probeEngine.getSpritesByRole('hazard');
+        hasHazard = hazards.length > 0;
+        // Run one calm step first to observe baseline HUD calls
+        probeEngine.setSpritesY('gift', -500);
+        probeEngine.setSpritesY('hazard', -500);
+        stepFn(0.016);
+        hudCalled = probeEngine.getSnapshot().hudCalls > 0;
+
+        if (!hasHazard) return;
+        if (!probeEngine.alignSpritesForOverlap('player', 'hazard')) return;
+        sampled = true;
+        probeEngine.setSpritesY('gift', -500);
+        const startLives = probeEngine.getSnapshot().lives;
+        stepFn(0.016);
+        const after = probeEngine.getSnapshot();
+        livesDropped = after.lives < startLives;
+        hudCalled = hudCalled || after.hudCalls > 0;
+      });
+
+      if (!res.ok) {
+        return { sampled: false, hasHazard: false, livesDropped: false, hudCalled: false, syntaxOk: false };
+      }
+      return { sampled, hasHazard, livesDropped, hudCalled, syntaxOk: true };
+    } catch {
+      return { sampled: false, hasHazard: false, livesDropped: false, hudCalled: false, syntaxOk: false };
     }
   }
 
