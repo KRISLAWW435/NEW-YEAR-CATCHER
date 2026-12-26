@@ -1,0 +1,6 @@
+{
+  "name": "NEW YEAR CATCHER",
+  "description": "Интерактивная обучающая платформа, где подростки создают зимнюю аркадную игру на Python, настраивают графику и экспортируют свой проект.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,402 @@
+@import "tailwindcss";
+
+@theme {
+  --color-frost-bg: #F4F8FB;
+  --color-frost-card: #FFFFFF;
+  --color-frost-surface: #E5EDF2;
+  --color-frost-border: #D5E0E8;
+  --color-frost-ink: #26313B;
+  --color-frost-muted: #566875;
+  --color-teal-primary: #06B8BE;
+  --color-teal-deep: #04898E;
+  --color-teal-hover: #03767A;
+  --color-teal-soft: #E0F5F6;
+  --color-amber-gold: #F4C914;
+  --color-amber-soft: #FEF6D4;
+  --color-mint-soft: #DDF4ED;
+  --color-mint-accent: #2DAD83;
+  --color-mint-deep: #1E8261;
+  --color-coral-error: #E66C6C;
+  --color-coral-deep: #B83A3A;
+  --color-coral-soft: #FCEAEA;
+
+  --font-display: "Rubik", "Manrope", system-ui, sans-serif;
+  --font-sans: "Manrope", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    background-color: #F4F8FB;
+    color: #26313B;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: #F4F8FB;
+    color: #26313B;
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button, a, input, textarea, select {
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid #04898E;
+    outline-offset: 2px;
+  }
+}
+
+/* Custom winter mitten cursors */
+html,
+body,
+.cursor-default {
+  cursor: url("/assets/cursors/mitten-default.png") 16 2, auto;
+}
+
+a[href],
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+select:not(:disabled),
+summary,
+label[for],
+input[type="checkbox"]:not(:disabled),
+input[type="radio"]:not(:disabled),
+input[type="range"]:not(:disabled),
+input[type="submit"]:not(:disabled),
+input[type="button"]:not(:disabled),
+.cursor-pointer:not(:disabled):not([aria-disabled="true"]) {
+  cursor: url("/assets/cursors/mitten-pointer.png") 14 2, pointer !important;
+}
+
+button:disabled,
+[disabled],
+[aria-disabled="true"],
+.cursor-not-allowed {
+  cursor: not-allowed !important;
+}
+
+input[type="text"],
+input[type="search"],
+input[type="email"],
+input[type="number"],
+input:not([type]),
+textarea,
+.cm-editor .cm-content,
+.cm-editor .cm-line {
+  cursor: text !important;
+}
+
+/* Gentle snowfall animation */
+@keyframes snowfall-slow {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(18px, 50vh, 0) rotate(12deg);
+  }
+  100% {
+    transform: translate3d(-10px, 110vh, 0) rotate(-8deg);
+  }
+}
+
+@keyframes snowfall-sway {
+  0% {
+    transform: translate3d(0, -10vh, 0);
+  }
+  50% {
+    transform: translate3d(-22px, 48vh, 0);
+  }
+  100% {
+    transform: translate3d(14px, 110vh, 0);
+  }
+}
+
+.snowflake {
+  position: fixed;
+  top: 0;
+  pointer-events: none;
+  z-index: 2;
+  border-radius: 9999px;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowflake {
+    animation: none !important;
+    opacity: 0.15 !important;
+  }
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-card-enter {
+  animation: card-enter 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes pop-subtle {
+  0% {
+    transform: scale(0.97);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes ghost-caret-blink {
+  0%, 49% {
+    opacity: 1;
+  }
+  50%, 100% {
+    opacity: 0.15;
+  }
+}
+
+.animate-pop-subtle {
+  animation: pop-subtle 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes check-pop-bounce {
+  0% {
+    transform: scale(0.45);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.16);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes check-stroke-draw {
+  0% {
+    stroke-dashoffset: 28;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes check-float-up {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.55) rotate(-8deg);
+  }
+  22% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.08) rotate(4deg);
+  }
+  75% {
+    opacity: 0.92;
+    transform: translateY(-28px) scale(1) rotate(-3deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-42px) scale(0.85) rotate(6deg);
+  }
+}
+
+.animate-check-badge {
+  animation: check-pop-bounce 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-check-stroke {
+  stroke-dasharray: 28;
+  stroke-dashoffset: 28;
+  animation: check-stroke-draw 340ms cubic-bezier(0.22, 1, 0.36, 1) 90ms forwards;
+}
+
+.animate-check-float {
+  opacity: 0;
+  animation: check-float-up 1150ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Uniform liquid-crystal frosted panel: NO harsh horizontal bands, crystal frost softly framing outer border */
+.frost-panel {
+  position: relative;
+  overflow: hidden;
+  background: rgba(14, 38, 56, 0.24);
+  backdrop-filter: blur(18px) saturate(175%) contrast(1.04);
+  -webkit-backdrop-filter: blur(18px) saturate(175%) contrast(1.04);
+  border: 1px solid rgba(224, 248, 255, 0.44);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.62),
+    inset 0 -1px 0 rgba(160, 228, 248, 0.22),
+    0 24px 64px rgba(8, 24, 38, 0.34);
+}
+
+/* Frost crystals softly hugging ONLY the perimeter edges and corners of the panel */
+.frost-panel::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  background-image: url("/src/assets/images/frost_glass_texture_1798279358766.jpg");
+  background-size: cover;
+  background-position: center;
+  mix-blend-mode: screen;
+  opacity: 0.52;
+  mask-image: radial-gradient(ellipse 68% 66% at 50% 50%, transparent 48%, rgba(0, 0, 0, 0.92) 96%);
+  -webkit-mask-image: radial-gradient(ellipse 68% 66% at 50% 50%, transparent 48%, rgba(0, 0, 0, 0.92) 96%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Soft feathered elliptical shadow cushion sitting strictly behind the heading text */
+.frost-title-backdrop {
+  background: radial-gradient(
+    ellipse 78% 72% at 50% 50%,
+    rgba(8, 28, 44, 0.50) 0%,
+    rgba(8, 28, 44, 0.24) 55%,
+    transparent 100%
+  );
+  filter: blur(12px);
+  pointer-events: none;
+}
+
+/* Semi-transparent optical lens buttons: wallpaper refracts through like looking through carved ice */
+.frost-btn {
+  position: relative;
+  overflow: hidden;
+  background: rgba(14, 42, 62, 0.34);
+  backdrop-filter: url(#ice-lens) blur(8px) saturate(185%) brightness(0.92);
+  -webkit-backdrop-filter: blur(12px) saturate(185%) brightness(0.92);
+  border: 1px solid rgba(226, 249, 255, 0.58);
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.72),
+    inset 0 -2px 6px rgba(155, 228, 248, 0.24),
+    inset 2px 0 8px rgba(215, 246, 255, 0.24),
+    inset -2px 0 8px rgba(215, 246, 255, 0.24),
+    0 10px 26px rgba(8, 24, 38, 0.26);
+  text-shadow: 0 1px 6px rgba(4, 18, 28, 0.78);
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    background 180ms ease,
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+/* Crisp crystal dendrites strictly along the LEFT and RIGHT sides of each button */
+.frost-btn::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  background-image: url("/src/assets/images/frost_glass_texture_1798279358766.jpg");
+  background-size: 112% auto;
+  background-position: center;
+  mix-blend-mode: screen;
+  opacity: 0.78;
+  mask-image: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.72) 14%,
+    transparent 29%,
+    transparent 71%,
+    rgba(0, 0, 0, 0.72) 86%,
+    rgba(0, 0, 0, 1) 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.72) 14%,
+    transparent 29%,
+    transparent 71%,
+    rgba(0, 0, 0, 0.72) 86%,
+    rgba(0, 0, 0, 1) 100%
+  );
+  pointer-events: none;
+  z-index: 0;
+  transition: opacity 180ms ease, transform 240ms ease;
+}
+
+/* Subtle curved optical lens gloss across the top rim + very gentle soft center shade for text clarity */
+.frost-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 62% 72% at 50% 52%, rgba(6, 22, 34, 0.28) 0%, transparent 100%),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.28) 0%,
+      rgba(255, 255, 255, 0.04) 38%,
+      rgba(200, 244, 255, 0.08) 100%
+    );
+  pointer-events: none;
+  z-index: 0;
+}
+
+.frost-btn:hover {
+  transform: translateY(-1.5px);
+  background: rgba(16, 48, 70, 0.44);
+  border-color: rgba(240, 252, 255, 0.88);
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.88),
+    inset 0 -2px 8px rgba(175, 236, 252, 0.34),
+    inset 3px 0 12px rgba(220, 248, 255, 0.34),
+    inset -3px 0 12px rgba(220, 248, 255, 0.34),
+    0 14px 34px rgba(6, 22, 34, 0.34);
+}
+
+.frost-btn:hover::before {
+  opacity: 0.96;
+  transform: scale(1.03);
+}
+
+.frost-btn:active {
+  transform: translateY(0) scale(0.985);
+}
+
+/* Primary translucent turquoise ice-lens button */
+.frost-btn-accent {
+  background: rgba(6, 148, 156, 0.44);
+  border-color: rgba(218, 252, 255, 0.72);
+}
+
+.frost-btn-accent:hover {
+  background: rgba(6, 166, 174, 0.56);
+  border-color: rgba(238, 254, 255, 0.92);
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #C5D4DE;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #A3B8C6;
+}
