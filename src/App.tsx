@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Volume2, VolumeX } from 'lucide-react';
+import { Check, Save, Volume2, VolumeX } from 'lucide-react';
 import {
   AssetRecord,
   AttemptRecord,
   AvatarId,
   DEFAULT_IMAGES,
   DiagnosticAnswer,
+  GameStyleConfig,
   LearningEvent,
   MentorNote,
   Profile,
@@ -16,9 +17,9 @@ import {
   SessionRecord,
   TrackChoice,
 } from './types';
-import { LAB_TASKS } from './data/curriculum';
+import { DEFAULT_MAIN_CODE, LAB_TASKS } from './data/curriculum';
 import { createUid, storageService } from './services/storageService';
-import { restoreParticipantFromZip } from './services/exportService';
+import { exportParticipantZip, restoreParticipantFromZip } from './services/exportService';
 import { soundEffects } from './services/soundEffects';
 import { SnowBackground } from './components/SnowBackground';
 import { LandingScreen } from './components/LandingScreen';
@@ -50,8 +51,11 @@ export default function App() {
   const [mentorNotes, setMentorNotes] = useState<MentorNote[]>([]);
 
   const saveTimerRef = useRef<number | null>(null);
+  const pendingProjectRef = useRef<ProjectRecord | null>(null);
+  const prevScreenRef = useRef<ScreenId>('landing');
   const headerLoginInputRef = useRef<HTMLInputElement | null>(null);
   const [loginToast, setLoginToast] = useState<{ ok: boolean; text: string } | null>(null);
+  const [manualSaving, setManualSaving] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() => soundEffects.isEnabled());
 
   const handleToggleSound = () => {
@@ -161,6 +165,82 @@ export default function App() {
     [profile, session]
   );
 
+  // Quietly track screen visits for full-lesson timeline analytics
+  useEffect(() => {
+    const prev = prevScreenRef.current;
+    if (prev !== screen) {
+      prevScreenRef.current = screen;
+      if (profile && session && screen !== 'mentor') {
+        safeLogEvent('screen_visited', screen, { screen, prevScreen: prev });
+      }
+    }
+  }, [screen, profile?.id, session?.id, safeLogEvent]);
+
+  const handleSaveProfileNow = async () => {
+    if (!profile || !session || !progress || !project || manualSaving === 'saving') return;
+    setManualSaving('saving');
+    setSaveStatus('saving');
+    try {
+      if (saveTimerRef.current) {
+        window.clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = null;
+      }
+      const projectToSave = pendingProjectRef.current ?? project;
+      pendingProjectRef.current = null;
+      const now = new Date().toISOString();
+      const freshSession = { ...session, lastActiveAt: now };
+      const freshProgress = { ...progress, updatedAt: now };
+      const freshProject = { ...projectToSave, updatedAt: now };
+
+      await Promise.all([
+        storageService.saveProfile({ ...profile, updatedAt: now }),
+        storageService.saveSession(freshSession),
+        storageService.saveProgress(freshProgress),
+        storageService.saveProject(freshProject),
+      ]);
+
+      setSession(freshSession);
+      setProgress(freshProgress);
+      setProject(freshProject);
+
+      const savedEvt = await storageService.logEvent(profile.id, session.id, 'profile_saved', screen, {
+        source: 'header_button',
+      });
+      const nextEvents = [...events, savedEvt];
+      setEvents(nextEvents);
+
+      await exportParticipantZip({
+        profile: { ...profile, updatedAt: now },
+        session: freshSession,
+        progress: freshProgress,
+        project: freshProject,
+        attempts,
+        events: nextEvents,
+        assets,
+        mentorNotes,
+      });
+
+      setSaveStatus('saved');
+      setManualSaving('saved');
+      soundEffects.playFeedback('success');
+      setLoginToast({
+        ok: true,
+        text: 'Профиль сохранён в браузере и скачан архивом (ZIP).',
+      });
+      window.setTimeout(() => setManualSaving('idle'), 2200);
+      window.setTimeout(() => setLoginToast(null), 4000);
+    } catch {
+      setSaveStatus('error');
+      setManualSaving('idle');
+      soundEffects.playFeedback('error');
+      setLoginToast({
+        ok: false,
+        text: 'Не удалось сохранить профиль. Попробуй ещё раз.',
+      });
+      window.setTimeout(() => setLoginToast(null), 4000);
+    }
+  };
+
   const handleCreateProfile = async (nickname: string, avatarId: AvatarId, participantCode?: string) => {
     setSaveStatus('saving');
     try {
@@ -219,6 +299,7 @@ export default function App() {
     setProfile(updated);
     try {
       await storageService.saveProfile(updated);
+      safeLogEvent('track_selected', track, { track });
     } catch {
       setSaveStatus('error');
     }
@@ -349,11 +430,13 @@ export default function App() {
       updatedAt: new Date().toISOString(),
     };
     setProject(updated);
+    pendingProjectRef.current = updated;
     setSaveStatus('saving');
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
     saveTimerRef.current = window.setTimeout(async () => {
       try {
         await storageService.saveProject(updated);
+        pendingProjectRef.current = null;
         setSaveStatus('saved');
       } catch {
         setSaveStatus('error');
@@ -465,6 +548,30 @@ export default function App() {
     };
     setProject(updated);
     storageService.saveProject(updated).catch(() => {});
+  };
+
+  const handleUpdateStyle = (gameStyle: GameStyleConfig) => {
+    if (!project) return;
+    const updated: ProjectRecord = {
+      ...project,
+      settings: { ...project.settings, gameStyle },
+      updatedAt: new Date().toISOString(),
+    };
+    setProject(updated);
+    storageService.saveProject(updated).catch(() => {});
+  };
+
+  const handleSoloContinueWithFullCode = () => {
+    if (!project) return;
+    const updated: ProjectRecord = {
+      ...project,
+      mainCode: DEFAULT_MAIN_CODE,
+      updatedAt: new Date().toISOString(),
+    };
+    setProject(updated);
+    storageService.saveProject(updated).catch(() => {});
+    handleMarkAssetsStageDone();
+    setScreen('assembly');
   };
 
   const handleUpdatePassedChecks = useCallback(
@@ -711,12 +818,34 @@ export default function App() {
                 <span className="relative z-10 drop-shadow-sm">Войти</span>
               </button>
             ) : profile ? (
-              <button
-                onClick={() => setScreen('mentor')}
-                className="h-10 px-4 rounded-xl bg-white border border-[#D5E0E8] hover:bg-[#E5EDF2] text-[#26313B] text-[14px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                Mentor Desk
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={handleSaveProfileNow}
+                  disabled={manualSaving === 'saving'}
+                  title="Сохранить прогресс в браузере и скачать ZIP-архив профиля"
+                  className={`h-10 px-4 rounded-xl text-[13.5px] font-semibold transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-70 ${
+                    manualSaving === 'saved'
+                      ? 'bg-[#1E8261] text-white border border-[#1E8261]'
+                      : 'bg-[#04898E] hover:bg-[#03767A] text-white'
+                  }`}
+                >
+                  {manualSaving === 'saved' ? <Check size={15} /> : <Save size={15} />}
+                  <span>
+                    {manualSaving === 'saving'
+                      ? 'Сохраняем…'
+                      : manualSaving === 'saved'
+                      ? 'Сохранено'
+                      : 'Сохранить профиль'}
+                  </span>
+                </button>
+                <button
+                  onClick={() => setScreen('mentor')}
+                  className="h-10 px-4 rounded-xl bg-white border border-[#D5E0E8] hover:bg-[#E5EDF2] text-[#26313B] text-[14px] font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Mentor Desk
+                </button>
+              </>
             ) : null}
           </div>
         </div>
@@ -784,11 +913,13 @@ export default function App() {
             project={project}
             progress={progress}
             assets={assets}
+            events={events}
             initialTaskId={labTaskId}
             saveStatus={saveStatus}
             onCodeChange={handleCodeChange}
             onCodeRun={handleCodeRun}
             onHintOpened={handleHintOpened}
+            onLogEvent={safeLogEvent}
             onGoAssets={() => setScreen('assets')}
             onGoAssembly={() => setScreen('assembly')}
             onBackMap={() => setScreen('map')}
@@ -797,8 +928,12 @@ export default function App() {
           <AssetStudio
             assets={assets}
             project={project}
+            events={events}
             onUpdateAsset={handleUpdateAsset}
+            onUpdateStyle={handleUpdateStyle}
+            onSoloContinueWithFullCode={handleSoloContinueWithFullCode}
             onMarkStageDone={handleMarkAssetsStageDone}
+            onLogEvent={safeLogEvent}
             onBackMap={() => setScreen('map')}
             onOpenLab={() => setScreen('lab')}
             onGoAssembly={() => setScreen('assembly')}
@@ -807,6 +942,7 @@ export default function App() {
           <AssemblyScreen
             project={project}
             assets={assets}
+            onUpdateAsset={handleUpdateAsset}
             onRenameGame={handleRenameGame}
             onUpdatePassedChecks={handleUpdatePassedChecks}
             onJumpToTask={(tid) => {

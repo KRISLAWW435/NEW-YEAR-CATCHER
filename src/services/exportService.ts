@@ -16,6 +16,7 @@ import {
 } from '../types';
 import { DIAGNOSTIC_TASKS } from '../data/curriculum';
 import { normalizeImageToTargetSize } from './imageNormalizeService';
+import { analyzeStudent } from './knowledgeAnalyzer';
 
 function triggerDownload(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -405,6 +406,54 @@ export async function exportAssetsZip(assets: AssetRecord[]) {
   triggerDownload(blob, 'new-year-catcher-assets.zip');
 }
 
+export async function importAssetsZip(
+  file: File
+): Promise<{ slotId: AssetRecord['slotId']; fileName: string; dataUrl: string }[]> {
+  const zip = await JSZip.loadAsync(await file.arrayBuffer());
+  const validSlots: AssetRecord['slotId'][] = [
+    'background',
+    'player',
+    'gift',
+    'hazard',
+    'bonus',
+    'ui_badge',
+  ];
+  const results: { slotId: AssetRecord['slotId']; fileName: string; dataUrl: string }[] = [];
+
+  for (const entryPath of Object.keys(zip.files)) {
+    const entry = zip.files[entryPath];
+    if (entry.dir) continue;
+    const baseName = entryPath.split('/').pop() || entryPath;
+    if (!/\.(png|jpg|jpeg|webp)$/i.test(baseName)) continue;
+
+    const lower = baseName.toLowerCase();
+    let matchedSlot = validSlots.find((s) => lower.startsWith(s));
+    if (!matchedSlot) {
+      if (lower.includes('bg') || lower.includes('фон') || lower.includes('back')) matchedSlot = 'background';
+      else if (lower.includes('hero') || lower.includes('герой') || lower.includes('перс')) matchedSlot = 'player';
+      else if (lower.includes('подар')) matchedSlot = 'gift';
+      else if (lower.includes('льдин') || lower.includes('опас') || lower.includes('icicle')) matchedSlot = 'hazard';
+      else if (lower.includes('бонус')) matchedSlot = 'bonus';
+      else if (lower.includes('знач') || lower.includes('logo') || lower.includes('badge')) matchedSlot = 'ui_badge';
+    }
+    if (!matchedSlot) continue;
+
+    const ext = lower.endsWith('.jpg') || lower.endsWith('.jpeg')
+      ? 'image/jpeg'
+      : lower.endsWith('.webp')
+      ? 'image/webp'
+      : 'image/png';
+    const b64 = await entry.async('base64');
+    results.push({
+      slotId: matchedSlot,
+      fileName: baseName,
+      dataUrl: `data:${ext};base64,${b64}`,
+    });
+  }
+
+  return results;
+}
+
 export async function exportParticipantZip(data: {
   profile: Profile;
   session: SessionRecord;
@@ -653,10 +702,27 @@ export async function restoreParticipantFromZip(file: File): Promise<{
 }
 
 export function exportMentorReport(participants: ImportedParticipant[], format: 'json' | 'csv' | 'html') {
+  const analyzed = participants.map((p) => ({ participant: p, analysis: analyzeStudent(p) }));
+
   if (format === 'json') {
-    const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), participants }, null, 2)], {
-      type: 'application/json;charset=utf-8',
-    });
+    const blob = new Blob(
+      [
+        JSON.stringify(
+          {
+            exportedAt: new Date().toISOString(),
+            participants: analyzed.map(({ participant, analysis }) => ({
+              ...participant,
+              analysis,
+            })),
+          },
+          null,
+          2
+        ),
+      ],
+      {
+        type: 'application/json;charset=utf-8',
+      }
+    );
     triggerDownload(blob, 'mentor-report.json');
     return;
   }
@@ -665,30 +731,39 @@ export function exportMentorReport(participants: ImportedParticipant[], format: 
     const headers = [
       'ID',
       'Никнейм',
-      'Код группы',
+      'Трек',
+      'Общий статус',
       'Диагностика (%)',
+      'Навыки Python (%)',
+      'Навыки дизайна (%)',
       'Заданий выполнено',
       'Завершил проект',
       'Активных минут',
       'Попыток',
       'Ошибок',
       'Своих изображений',
+      'Точки внимания',
     ];
-    const rows = participants.map((p) => {
+    const rows = analyzed.map(({ participant: p, analysis }) => {
       const diagValues = Object.values(p.progress.diagnosticAnswers);
       const diagPct = diagValues.length ? Math.round((diagValues.filter((d) => d.correct).length / diagValues.length) * 100) : 0;
       const errors = p.attempts.filter((a) => !a.success).length;
+      const diffText = analysis.difficulties.map((d) => d.title).join('; ');
       return [
         p.participantId,
         `"${p.profile.nickname.replace(/"/g, '""')}"`,
-        `"${(p.session.groupCode || '').replace(/"/g, '""')}"`,
+        `"${analysis.trackLabel}"`,
+        `"${analysis.overallLabel}"`,
         diagPct,
+        analysis.codingScorePct ?? '',
+        analysis.designScorePct ?? '',
         p.progress.completedTasks.length,
         p.progress.projectCompleted ? 'Да' : 'Нет',
         Math.round(p.session.activeSeconds / 60),
         p.attempts.length,
         errors,
-        p.assets.filter((a) => a.isCustom).length,
+        p.assets.filter((a) => a.isCustom && a.origin !== 'library').length,
+        `"${diffText.replace(/"/g, '""')}"`,
       ].join(',');
     });
     const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
@@ -697,17 +772,23 @@ export function exportMentorReport(participants: ImportedParticipant[], format: 
     return;
   }
 
+  const esc = (str: string) =>
+    str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   const total = participants.length;
   const done = participants.filter((p) => p.progress.projectCompleted).length;
   const html = `<!doctype html>
 <html lang="ru">
 <head><meta charset="utf-8"><title>Отчёт наставника — NEW YEAR CATCHER</title>
 <style>
-  body { font-family: system-ui, sans-serif; background: #F4F8FB; color: #26313B; padding: 32px; max-width: 960px; margin: 0 auto; }
+  body { font-family: system-ui, sans-serif; background: #F4F8FB; color: #26313B; padding: 32px; max-width: 1080px; margin: 0 auto; }
   h1, h2 { color: #26313B; }
   .card { background: #fff; border: 1px solid #D5E0E8; border-radius: 16px; padding: 20px; margin-bottom: 18px; }
   table { width: 100%; border-collapse: collapse; }
-  th, td { text-align: left; padding: 10px; border-bottom: 1px solid #E5EDF2; font-size: 14px; }
+  th, td { text-align: left; padding: 10px; border-bottom: 1px solid #E5EDF2; font-size: 13.5px; vertical-align: top; }
 </style></head>
 <body>
   <h1>Отчёт по занятию NEW YEAR CATCHER</h1>
@@ -716,14 +797,14 @@ export function exportMentorReport(participants: ImportedParticipant[], format: 
     <p>Всего участников: <b>${total}</b> · Завершили проект: <b>${done}</b></p>
   </div>
   <div class="card">
-    <h2>2. Прогресс участников</h2>
+    <h2>2. Анализатор знаний участников</h2>
     <table>
-      <thead><tr><th>Никнейм</th><th>Диагностика</th><th>Задания</th><th>Время (мин)</th><th>Проект</th></tr></thead>
+      <thead><tr><th>Никнейм</th><th>Трек</th><th>Статус</th><th>Код</th><th>Дизайн</th><th>Диагностика</th><th>Сложности</th></tr></thead>
       <tbody>
-        ${participants
+        ${analyzed
           .map(
-            (p) =>
-              `<tr><td>${p.profile.nickname}</td><td>${Object.values(p.progress.diagnosticAnswers).filter((d) => d.correct).length}/${DIAGNOSTIC_TASKS.length}</td><td>${p.progress.completedTasks.length}</td><td>${Math.round(p.session.activeSeconds / 60)}</td><td>${p.progress.projectCompleted ? 'Завершён' : 'В работе'}</td></tr>`
+            ({ participant: p, analysis }) =>
+              `<tr><td><b>${esc(p.profile.nickname)}</b></td><td>${esc(analysis.trackLabel)}</td><td>${esc(analysis.overallLabel)}</td><td>${analysis.codingScorePct !== null ? analysis.codingScorePct + '%' : '—'}</td><td>${analysis.designScorePct !== null ? analysis.designScorePct + '%' : '—'}</td><td>${Object.values(p.progress.diagnosticAnswers).filter((d) => d.correct).length}/${DIAGNOSTIC_TASKS.length}</td><td>${analysis.difficulties.length ? analysis.difficulties.map((d) => esc(d.title)).join('<br/>') : 'Без замечаний'}</td></tr>`
           )
           .join('')}
       </tbody>

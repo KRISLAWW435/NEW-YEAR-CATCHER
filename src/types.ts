@@ -38,17 +38,45 @@ export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
 export type EventType =
   | 'session_started'
+  | 'screen_visited'
+  | 'profile_saved'
+  | 'track_selected'
   | 'diagnostic_answered'
   | 'task_started'
   | 'code_run'
   | 'code_error'
+  | 'code_mode_switched'
   | 'hint_opened'
   | 'task_completed'
+  | 'style_locked'
+  | 'design_check_toggled'
+  | 'design_contrast_checked'
+  | 'asset_library_picked'
   | 'asset_uploaded'
+  | 'implicit_check'
   | 'project_tested'
   | 'project_exported'
   | 'session_paused'
   | 'session_completed';
+
+export interface ImplicitCheckOption {
+  id: string;
+  label: string;
+  optimal: boolean;
+  reaction: string;
+}
+
+export interface ImplicitCheckDef {
+  id: string;
+  domain: 'coding' | 'design';
+  skill: string;
+  stepId: string;
+  kicker: string;
+  prompt: string;
+  options: ImplicitCheckOption[];
+  mentorLabel: string;
+  mentorQuestion: string;
+}
 
 export interface Profile {
   id: string;
@@ -99,6 +127,17 @@ export interface ProgressRecord {
   updatedAt: string;
 }
 
+export interface GameStyleConfig {
+  moodId: string | null;
+  moodCustom: string;
+  paletteId: string | null;
+  paletteCustom: string;
+  artStyleId: string | null;
+  artStyleCustom: string;
+  styleCode: string;
+  locked: boolean;
+}
+
 export interface ProjectSettings {
   gameTitle: string;
   playerSpeed: number;
@@ -107,6 +146,7 @@ export interface ProjectSettings {
   soundEnabled: boolean;
   accentColor: string;
   showGridHint: boolean;
+  gameStyle?: GameStyleConfig;
 }
 
 export interface ProjectRecord {
@@ -146,6 +186,7 @@ export interface AssetRecord {
   scale: number;
   offsetY: number;
   status: AssetStatus;
+  origin?: 'default' | 'library' | 'upload';
   warnings: string[];
   updatedAt: string;
 }
@@ -360,12 +401,17 @@ export interface AssetSlotTemplate {
   stepIndex: number;
   durationLabel: string;
   title: string;
+  shortTitle?: string;
   description: string;
   stepGoal: string;
   stepHowTo: string[];
   balanceTip: string;
   contrastTip: string;
   required: boolean;
+  flowRatioLabel: string;
+  flowHint: string;
+  needsPhotoroom: boolean;
+  gameDisplaySize: string;
   recommendedSize: string;
   targetWidth: number;
   targetHeight: number;

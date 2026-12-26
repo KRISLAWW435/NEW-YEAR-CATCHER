@@ -106,27 +106,27 @@ export const RoleChoiceScreen: React.FC<RoleChoiceScreenProps> = ({
               </div>
             </div>
 
-            {/* Visual preview of the 4 sized artboards for game & Figma */}
+            {/* Visual preview of the Flow ratios & route for designer */}
             <div className="mb-5 p-4 rounded-2xl bg-[#F4F8FB] border border-[#DCE6EE]">
               <div className="text-[#566875] text-[12px] font-medium mb-2.5">
-                Подготовишь 4 элемента с автоподгонкой размеров:
+                В Flow выбираешь соотношение — сайт сам подгонит под игру:
               </div>
               <div className="grid grid-cols-4 gap-2 text-center font-mono text-[12px]">
                 <div className="p-2 rounded-xl bg-white border border-[#DCE6EE]">
-                  <div className="font-bold text-[#026468]">256×256</div>
-                  <div className="font-sans text-[#455A69] mt-0.5 truncate">Герой</div>
-                </div>
-                <div className="p-2 rounded-xl bg-white border border-[#DCE6EE]">
-                  <div className="font-bold text-[#026468]">192×192</div>
-                  <div className="font-sans text-[#455A69] mt-0.5 truncate">Подарок</div>
-                </div>
-                <div className="p-2 rounded-xl bg-white border border-[#DCE6EE]">
-                  <div className="font-bold text-[#026468]">160×160</div>
-                  <div className="font-sans text-[#455A69] mt-0.5 truncate">Льдина</div>
-                </div>
-                <div className="p-2 rounded-xl bg-white border border-[#DCE6EE]">
-                  <div className="font-bold text-[#026468]">1400×1040</div>
+                  <div className="font-bold text-[#026468]">9:16</div>
                   <div className="font-sans text-[#455A69] mt-0.5 truncate">Фон</div>
+                </div>
+                <div className="p-2 rounded-xl bg-white border border-[#DCE6EE]">
+                  <div className="font-bold text-[#026468]">1:1</div>
+                  <div className="font-sans text-[#455A69] mt-0.5 truncate">Герой ~256</div>
+                </div>
+                <div className="p-2 rounded-xl bg-white border border-[#DCE6EE]">
+                  <div className="font-bold text-[#026468]">1:1</div>
+                  <div className="font-sans text-[#455A69] mt-0.5 truncate">Подарок ~80</div>
+                </div>
+                <div className="p-2 rounded-xl bg-white border border-[#DCE6EE]">
+                  <div className="font-bold text-[#026468]">1:1</div>
+                  <div className="font-sans text-[#455A69] mt-0.5 truncate">Льдина ~80</div>
                 </div>
               </div>
             </div>
@@ -134,15 +134,15 @@ export const RoleChoiceScreen: React.FC<RoleChoiceScreenProps> = ({
             <ul className="space-y-2.5 text-[15.5px] text-[#2A3C49] mb-7">
               <li className="flex items-start gap-2.5">
                 <Check size={18} className="text-[#04898E] shrink-0 mt-0.5" />
-                <span>Пошаговое обучение: как рисовать, какие формы, контраст и размеры выбрать</span>
+                <span>Шаг 1 — конструктор стиля: единая палитра и промпт для всех картинок</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <Check size={18} className="text-[#04898E] shrink-0 mt-0.5" />
-                <span>Автоматическая подгонка твоих картинок под нужные размеры + живой тест в игре</span>
+                <span>Photoroom-подсказка, проверка контраста на твоём фоне и экспорт в Figma</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <Check size={18} className="text-[#04898E] shrink-0 mt-0.5" />
-                <span>Скачивание каждого PNG-файла по одному — удобно загружать в Figma</span>
+                <span>Можно играть и без разработчика — готовый код уже внутри!</span>
               </li>
             </ul>
           </div>

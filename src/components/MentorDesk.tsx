@@ -2,9 +2,14 @@ import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  Circle,
+  Code2,
+  Compass,
   Download,
   FileArchive,
   MessageSquarePlus,
+  MinusCircle,
+  Palette,
   TriangleAlert,
   Upload,
   UserPlus,
@@ -23,6 +28,7 @@ import {
   SessionRecord,
 } from '../types';
 import { exportMentorReport, importMentorArchives } from '../services/exportService';
+import { analyzeStudent, SkillMetric } from '../services/knowledgeAnalyzer';
 import { createUid } from '../services/storageService';
 import { AvatarIcon } from './AvatarIcon';
 import { DIAGNOSTIC_TASKS, LAB_TASKS } from '../data/curriculum';
@@ -163,6 +169,7 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
   const [importReport, setImportReport] = useState<ImportReportItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const [showSecondaryDomain, setShowSecondaryDomain] = useState(false);
 
   // Manual oral answer form
   const [noteQuestion, setNoteQuestion] = useState('');
@@ -287,6 +294,66 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
   }, [participants]);
 
   const selected = participants.find((p) => p.participantId === selectedId) ?? null;
+  const selectedAnalysis = useMemo(() => (selected ? analyzeStudent(selected) : null), [selected]);
+
+  const renderSkillGroup = (title: string, icon: React.ReactNode, skills: SkillMetric[]) => (
+    <div className="space-y-2.5">
+      <div className="flex items-center gap-2 text-[15px] font-bold text-[#26313B]">
+        {icon}
+        <span>{title}</span>
+      </div>
+      <div className="divide-y divide-[#E5EDF2] border border-[#E5EDF2] rounded-2xl bg-[#F9FBFD] overflow-hidden">
+        {skills.map((s) => {
+          const barColor =
+            s.level === 'strong'
+              ? 'bg-[#1E8261]'
+              : s.level === 'developing'
+              ? 'bg-[#04898E]'
+              : s.level === 'needs_support'
+              ? 'bg-[#C96B2B]'
+              : 'bg-[#CBD8E1]';
+          const statusColor =
+            s.level === 'strong'
+              ? 'text-[#1E8261]'
+              : s.level === 'developing'
+              ? 'text-[#04898E]'
+              : s.level === 'needs_support'
+              ? 'text-[#A64F14]'
+              : 'text-[#6B7E8C]';
+          const StatusIcon =
+            s.level === 'strong'
+              ? CheckCircle2
+              : s.level === 'needs_support'
+              ? TriangleAlert
+              : s.level === 'developing'
+              ? Compass
+              : MinusCircle;
+
+          return (
+            <div key={s.id} className="p-3.5 space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[14px] font-semibold text-[#26313B]">{s.label}</div>
+                <div className={`inline-flex items-center gap-1.5 text-[12.5px] font-semibold ${statusColor}`}>
+                  <StatusIcon size={14} />
+                  <span>{s.statusText}</span>
+                  {s.scorePct !== null && (
+                    <span className="font-mono tabular-nums text-[#566875]">· {s.scorePct}%</span>
+                  )}
+                </div>
+              </div>
+              <div className="h-1.5 w-full rounded-full bg-[#E5EDF2] overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${barColor}`}
+                  style={{ width: `${s.scorePct ?? 0}%` }}
+                />
+              </div>
+              <div className="text-[12.5px] text-[#566875]">{s.evidence}</div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 
   return (
     <div className="relative z-10 max-w-[1320px] mx-auto px-6 py-8 animate-card-enter">
@@ -508,45 +575,58 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
 
           {/* Right: Selected Participant Profile */}
           <div className="lg:col-span-7 space-y-6">
-            {selected && (
+            {selected && selectedAnalysis && (
               <>
-                <div className="bg-white rounded-[22px] border border-[#D5E0E8] p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+                {/* 1. Overall Student Portrait & Automated Summary */}
+                <div className="bg-white rounded-[22px] border border-[#D5E0E8] p-6 space-y-6">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-center gap-4">
                       <AvatarIcon avatarId={selected.profile.avatarId} size="lg" />
                       <div>
                         <h2 className="text-[24px] font-bold text-[#26313B]">
                           {selected.profile.nickname}
                         </h2>
-                        <div className="text-[13.5px] text-[#566875]">
-                          ID: <span className="font-mono">{selected.participantId}</span>
-                          <span aria-hidden="true"> · </span>
-                          Активно: {Math.round(selected.session.activeSeconds / 60)} мин
+                        <div className="text-[13px] text-[#566875] flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
+                          <span>{selectedAnalysis.trackLabel}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>Активно: {Math.round(selected.session.activeSeconds / 60)} мин</span>
+                          <span aria-hidden="true">·</span>
+                          <span>Сохранений профиля: {selectedAnalysis.manualSavesCount}</span>
                         </div>
                       </div>
                     </div>
-                    <span className="text-[13.5px] font-semibold text-[#04898E]">
-                      {selected.progress.projectCompleted ? 'Проект завершён' : 'В процессе'}
-                    </span>
-                  </div>
-
-                  {/* Recommendations with explicit evidence */}
-                  <div className="mb-6">
-                    <h3 className="text-[16px] font-bold text-[#26313B] mb-3">
-                      Рекомендации наставнику
-                    </h3>
-                    <div className="space-y-2.5">
-                      {buildRecommendations(selected).map((rec, i) => (
-                        <div key={i} className="p-3.5 rounded-xl bg-[#F4F8FB] border border-[#E5EDF2]">
-                          <div className="text-[14.5px] font-semibold text-[#26313B]">{rec.text}</div>
-                          <div className="text-[13px] text-[#566875] mt-0.5">Основание: {rec.evidence}</div>
-                        </div>
-                      ))}
+                    <div
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[13px] font-semibold ${
+                        selectedAnalysis.overallStatus === 'confident'
+                          ? 'bg-[#EFFAF5] border-[#25A177]/35 text-[#146548]'
+                          : selectedAnalysis.overallStatus === 'needs_support'
+                          ? 'bg-[#FFF3E8] border-[#C96B2B]/35 text-[#91430F]'
+                          : 'bg-[#EEF8F9] border-[#9CDCDF] text-[#025A5E]'
+                      }`}
+                    >
+                      {selectedAnalysis.overallStatus === 'confident' ? (
+                        <CheckCircle2 size={15} />
+                      ) : selectedAnalysis.overallStatus === 'needs_support' ? (
+                        <TriangleAlert size={15} />
+                      ) : (
+                        <Compass size={15} />
+                      )}
+                      <span>{selectedAnalysis.overallLabel}</span>
                     </div>
                   </div>
 
+                  {/* Automated 2-3 sentence summary */}
+                  <div className="p-4 rounded-2xl bg-[#F4F8FB] border border-[#DCE6EE]">
+                    <div className="text-[12.5px] font-semibold text-[#566875] mb-1">
+                      Общий вывод анализатора знаний (видно только наставнику)
+                    </div>
+                    <p className="text-[14.5px] leading-relaxed text-[#26313B]">
+                      {selectedAnalysis.overallSummary}
+                    </p>
+                  </div>
+
                   {/* Summary metrics */}
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     <div className="p-3.5 rounded-xl bg-[#F9FBFD] border border-[#E5EDF2]">
                       <div className="text-[12px] text-[#566875]">Диагностика</div>
                       <div className="text-[20px] font-bold text-[#26313B] tabular-nums">
@@ -568,16 +648,212 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
                     <div className="p-3.5 rounded-xl bg-[#F9FBFD] border border-[#E5EDF2]">
                       <div className="text-[12px] text-[#566875]">Своя графика</div>
                       <div className="text-[20px] font-bold text-[#26313B] tabular-nums">
-                        {selected.assets.filter((a) => a.isCustom).length}
+                        {selected.assets.filter((a) => a.isCustom && a.origin !== 'library').length}/4
                       </div>
                     </div>
+                  </div>
+
+                  {/* 2. Skill Matrix (track-aware coding & design) */}
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-[17px] font-bold text-[#26313B]">
+                        Анализатор навыков
+                      </h3>
+                      {selectedAnalysis.primaryDomain !== 'both' && (
+                        <button
+                          type="button"
+                          onClick={() => setShowSecondaryDomain((v) => !v)}
+                          className="text-[13px] font-semibold text-[#04898E] hover:underline cursor-pointer"
+                        >
+                          {showSecondaryDomain
+                            ? 'Скрыть дополнительный блок'
+                            : selectedAnalysis.primaryDomain === 'coding'
+                            ? 'Показать также дизайн'
+                            : 'Показать также код Python'}
+                        </button>
+                      )}
+                    </div>
+
+                    {(selectedAnalysis.primaryDomain === 'coding' ||
+                      selectedAnalysis.primaryDomain === 'both' ||
+                      showSecondaryDomain) &&
+                      renderSkillGroup(
+                        'Разработка на Python',
+                        <Code2 size={17} className="text-[#04898E]" />,
+                        selectedAnalysis.codingSkills
+                      )}
+
+                    {(selectedAnalysis.primaryDomain === 'design' ||
+                      selectedAnalysis.primaryDomain === 'both' ||
+                      showSecondaryDomain) &&
+                      renderSkillGroup(
+                        'Дизайн игры и визуальное мышление',
+                        <Palette size={17} className="text-[#04898E]" />,
+                        selectedAnalysis.designSkills
+                      )}
+                  </div>
+
+                  {/* 3. End-to-End Lesson Timeline */}
+                  <div className="space-y-2.5">
+                    <h3 className="text-[16px] font-bold text-[#26313B]">
+                      Прохождение урока от начала до конца
+                    </h3>
+                    <div className="divide-y divide-[#E5EDF2] border border-[#E5EDF2] rounded-2xl bg-[#F9FBFD]">
+                      {selectedAnalysis.timeline.map((stage) => {
+                        const Icon =
+                          stage.status === 'done'
+                            ? CheckCircle2
+                            : stage.status === 'in_progress'
+                            ? Compass
+                            : Circle;
+                        const color =
+                          stage.status === 'done'
+                            ? 'text-[#1E8261]'
+                            : stage.status === 'in_progress'
+                            ? 'text-[#04898E]'
+                            : 'text-[#8BA1B0]';
+                        return (
+                          <div key={stage.id} className="p-3.5 flex items-start gap-3">
+                            <Icon size={17} className={`mt-0.5 shrink-0 ${color}`} />
+                            <div className="flex-1 min-w-0">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="text-[14px] font-semibold text-[#26313B]">
+                                  {stage.title}
+                                </span>
+                                <span className={`text-[12.5px] font-semibold ${color}`}>
+                                  {stage.statusText}
+                                </span>
+                              </div>
+                              <div className="text-[12.5px] text-[#566875] mt-0.5">{stage.detail}</div>
+                              {stage.friction && (
+                                <div className="text-[12.5px] font-medium text-[#A64F14] mt-1">
+                                  Внимание: {stage.friction}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 4. Difficulty Zones & Error Breakdown */}
+                  <div className="space-y-3">
+                    <h3 className="text-[16px] font-bold text-[#26313B]">
+                      Где возникают сложности и ошибки
+                    </h3>
+                    {selectedAnalysis.difficulties.length === 0 ? (
+                      <div className="p-3.5 rounded-xl bg-[#EFFAF5] border border-[#9EDBC7] text-[13.5px] font-medium text-[#134734]">
+                        Повторяющихся трудностей пока не обнаружено.
+                      </div>
+                    ) : (
+                      <div className="space-y-2">
+                        {selectedAnalysis.difficulties.map((d) => (
+                          <div
+                            key={d.id}
+                            className={`p-3.5 rounded-xl border ${
+                              d.severity === 'attention'
+                                ? 'bg-[#FFF7F0] border-[#E7BFA0]'
+                                : 'bg-[#F4F8FB] border-[#DCE6EE]'
+                            }`}
+                          >
+                            <div className="flex items-center gap-1.5 text-[14px] font-semibold text-[#26313B]">
+                              <TriangleAlert
+                                size={15}
+                                className={
+                                  d.severity === 'attention' ? 'text-[#B45309]' : 'text-[#566875]'
+                                }
+                              />
+                              <span>{d.title}</span>
+                            </div>
+                            <div className="text-[13px] text-[#566875] mt-0.5">{d.evidence}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {selectedAnalysis.errorBreakdown.length > 0 && (
+                      <div className="p-3.5 rounded-xl bg-[#F9FBFD] border border-[#E5EDF2] space-y-2">
+                        <div className="text-[13px] font-bold text-[#26313B]">Типы ошибок Python</div>
+                        {selectedAnalysis.errorBreakdown.map((err) => (
+                          <div key={err.type} className="text-[13px] flex flex-wrap items-baseline justify-between gap-2">
+                            <div>
+                              <span className="font-mono font-semibold text-[#8A2626] mr-2">
+                                {err.type}
+                              </span>
+                              <span className="text-[#566875]">{err.tip}</span>
+                            </div>
+                            <span className="tabular-nums font-semibold text-[#26313B]">
+                              {err.count}×
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 5. Invisible in-story micro-checks insight */}
+                  <div className="space-y-2.5">
+                    <h3 className="text-[16px] font-bold text-[#26313B]">
+                      Незаметные игровые мини-выборы
+                    </h3>
+                    {selectedAnalysis.implicitChecks.length === 0 ? (
+                      <p className="text-[13.5px] text-[#566875]">
+                        Ученик ещё не нажимал игровые советы внутри шагов кода и дизайна.
+                      </p>
+                    ) : (
+                      <div className="divide-y divide-[#E5EDF2] border border-[#E5EDF2] rounded-2xl bg-[#F9FBFD]">
+                        {selectedAnalysis.implicitChecks.map((chk) => (
+                          <div key={chk.id} className="p-3.5 space-y-1">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[13.5px] font-semibold text-[#26313B]">
+                                {chk.skill}{' '}
+                                <span className="font-normal text-[#6B7E8C]">
+                                  · {chk.domain === 'design' ? 'Дизайн' : 'Код'}
+                                </span>
+                              </span>
+                              <span
+                                className={`inline-flex items-center gap-1 text-[12.5px] font-semibold ${
+                                  chk.optimal ? 'text-[#1E8261]' : 'text-[#A64F14]'
+                                }`}
+                              >
+                                {chk.optimal ? <CheckCircle2 size={13} /> : <TriangleAlert size={13} />}
+                                {chk.optimal ? 'Осознанно' : 'Есть повод обсудить'}
+                              </span>
+                            </div>
+                            <div className="text-[12.5px] text-[#566875]">{chk.prompt}</div>
+                            <div className="text-[13px] text-[#26313B]">
+                              Ответ: <strong>{chk.choiceLabel}</strong>
+                              {chk.switchedCount > 0 && (
+                                <span className="text-[#6B7E8C]">
+                                  {' '}
+                                  (переключал {chk.switchedCount}×)
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 6. Tailored gentle oral questions */}
+                  <div className="p-4 rounded-2xl bg-[#F4F8FB] border border-[#DCE6EE] space-y-2">
+                    <div className="text-[14px] font-bold text-[#26313B]">
+                      Что мягко спросить у ученика
+                    </div>
+                    <ul className="space-y-1.5 text-[13.5px] text-[#354652] list-disc pl-5">
+                      {selectedAnalysis.suggestedQuestions.map((q, idx) => (
+                        <li key={idx}>{q}</li>
+                      ))}
+                    </ul>
                   </div>
 
                   {/* Hint levels opened per task */}
                   {(() => {
                     const hintSummary = summarizeHintLevels(selected.events);
                     return (
-                      <div className="mb-6">
+                      <div>
                         <h3 className="text-[15px] font-bold text-[#26313B] mb-2">
                           Подсказки по шагам редактора
                         </h3>

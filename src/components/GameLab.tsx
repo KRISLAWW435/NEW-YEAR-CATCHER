@@ -27,10 +27,13 @@ import {
   Wand2,
   Zap,
 } from 'lucide-react';
-import { LAB_TASKS } from '../data/curriculum';
+import { CODING_IMPLICIT_CHECKS, LAB_TASKS } from '../data/curriculum';
 import {
   AssetRecord,
   FriendlyPythonError,
+  ImplicitCheckDef,
+  ImplicitCheckOption,
+  LearningEvent,
   ProgressRecord,
   ProjectRecord,
   SaveStatus,
@@ -48,11 +51,13 @@ import { GameCanvas } from './GameCanvas';
 import { LabStepInteractiveDemo } from './LabStepInteractiveDemo';
 import { ScaffoldCodeStudio, splitCodeIntoZones } from './ScaffoldCodeStudio';
 import { AnimatedGreenCheck, SuccessCheckBurst } from './SuccessCheckBurst';
+import { StoryChoiceCard } from './StoryChoiceCard';
 
 interface GameLabProps {
   project: ProjectRecord;
   progress: ProgressRecord;
   assets: AssetRecord[];
+  events?: LearningEvent[];
   initialTaskId?: string;
   saveStatus: SaveStatus;
   onCodeChange: (taskId: string, code: string) => void;
@@ -68,6 +73,11 @@ interface GameLabProps {
     durationSec: number;
   }) => void;
   onHintOpened: (taskId: string, level: 1 | 2 | 3) => void;
+  onLogEvent?: (
+    type: LearningEvent['type'],
+    taskId?: string,
+    payload?: Record<string, string | number | boolean | null>
+  ) => void;
   onGoAssets: () => void;
   onGoAssembly: () => void;
   onBackMap: () => void;
@@ -742,11 +752,13 @@ export const GameLab: React.FC<GameLabProps> = ({
   project,
   progress,
   assets,
+  events = [],
   initialTaskId,
   saveStatus,
   onCodeChange,
   onCodeRun,
   onHintOpened,
+  onLogEvent,
   onGoAssets,
   onGoAssembly,
   onBackMap,
@@ -1173,6 +1185,19 @@ export const GameLab: React.FC<GameLabProps> = ({
   const handleOpenHint = (level: 1 | 2 | 3) => {
     setHintLevel(level);
     onHintOpened(task.id, level);
+  };
+
+  const handleImplicitCodingChoice = (check: ImplicitCheckDef, option: ImplicitCheckOption) => {
+    onLogEvent?.('implicit_check', check.stepId, {
+      checkId: check.id,
+      domain: check.domain,
+      skill: check.skill,
+      choiceId: option.id,
+      choiceLabel: option.label,
+      optimal: option.optimal,
+      promptShort: check.prompt,
+      mentorNote: check.mentorLabel,
+    });
   };
 
   const handleInsertExample = () => {
@@ -1889,6 +1914,25 @@ export const GameLab: React.FC<GameLabProps> = ({
                     );
                   })}
                 </ol>
+
+                {CODING_IMPLICIT_CHECKS[task.id] && (() => {
+                  const chk = CODING_IMPLICIT_CHECKS[task.id];
+                  const lastEvt = [...events]
+                    .reverse()
+                    .find((e) => e.type === 'implicit_check' && e.payload?.checkId === chk.id);
+                  const initialChoiceId = lastEvt ? String(lastEvt.payload?.choiceId ?? '') : null;
+                  return (
+                    <div className="pt-1">
+                      <StoryChoiceCard
+                        key={chk.id}
+                        check={chk}
+                        initialChoiceId={initialChoiceId}
+                        onSelect={handleImplicitCodingChoice}
+                        compact
+                      />
+                    </div>
+                  );
+                })()}
               </div>
             );
           })() : task.letWriteCodeIntro ? (
@@ -2225,7 +2269,12 @@ export const GameLab: React.FC<GameLabProps> = ({
                 task={task}
                 code={currentCode}
                 onChange={handleCodeEdit}
-                onScratchModeChange={setIsScratchMode}
+                onScratchModeChange={(nextScratch) => {
+                  setIsScratchMode(nextScratch);
+                  onLogEvent?.('code_mode_switched', task.id, {
+                    mode: nextScratch ? 'scratch' : 'scaffold',
+                  });
+                }}
                 verifiedForTest={verifiedForTest}
                 error={effectiveError}
                 preWarnings={preWarnings}

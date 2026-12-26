@@ -2,6 +2,7 @@ import {
   AssetSlotTemplate,
   DEFAULT_IMAGES,
   DiagnosticTaskDef,
+  ImplicitCheckDef,
   LabTaskDef,
   MapStageDef,
 } from '../types';
@@ -489,23 +490,551 @@ export const DIAGNOSTIC_TASKS: DiagnosticTaskDef[] = [
   },
 ];
 
+export interface StyleChipOption {
+  id: string;
+  label: string;
+  shortCode: string;
+  promptEn: string;
+  mentorTip?: string;
+  previewImage?: string;
+  swatch?: string[];
+  bgGradient?: string;
+  heroColor?: string;
+  giftColor?: string;
+  accentColor?: string;
+}
+
+export const STYLE_MOODS: StyleChipOption[] = [
+  {
+    id: 'forest',
+    label: 'Сказочный лес',
+    shortCode: 'лес',
+    promptEn: 'magical snowy fairytale pine forest with glowing warm lanterns',
+    mentorTip: 'На тёмных ёлках светлые или тёплые подарки будут сиять как огоньки!',
+    bgGradient: 'linear-gradient(180deg, #1E4B63 0%, #3E7B91 58%, #E6F4F9 100%)',
+  },
+  {
+    id: 'aurora',
+    label: 'Северное сияние',
+    shortCode: 'сияние',
+    promptEn: 'winter night sky with soft northern lights aurora borealis over snowy hills',
+    mentorTip: 'Под сиянием лучше не перегружать центр — пусть звёзды и подарки выделяются!',
+    bgGradient: 'linear-gradient(180deg, #122B4A 0%, #1F6F78 46%, #7BE0C3 76%, #E8F6FA 100%)',
+  },
+  {
+    id: 'cave',
+    label: 'Ледяная пещера',
+    shortCode: 'пещера',
+    promptEn: 'sparkling crystal ice cave with soft blue glowing icicles',
+    mentorTip: 'В холодной пещере добавь герою красный или золотой шарф — не потеряется!',
+    bgGradient: 'linear-gradient(180deg, #1B3B5F 0%, #4880B0 55%, #CBE7F6 100%)',
+  },
+  {
+    id: 'street',
+    label: 'Новогодняя улица',
+    shortCode: 'улица',
+    promptEn: 'cozy snowy New Year town street with garlands and warm window lights',
+    mentorTip: 'На уютной улице сделай силуэт героя крупным и чистым, без мелких узоров.',
+    bgGradient: 'linear-gradient(180deg, #273452 0%, #564D7A 52%, #F1DFD2 100%)',
+  },
+];
+
+export const STYLE_PALETTES: StyleChipOption[] = [
+  {
+    id: 'warm',
+    label: 'Тёплая (золото+красный)',
+    shortCode: 'тёплый',
+    promptEn: 'warm festive palette of gold, crimson red, cream snow and soft pine',
+    mentorTip: 'Для снега бери тёплую палитру — герой сразу выделяется и не потеряется!',
+    swatch: ['#F4C914', '#D94343', '#FFF6E5', '#2F6B5E'],
+    heroColor: '#D94343',
+    giftColor: '#F4C914',
+    accentColor: '#FFE8A3',
+  },
+  {
+    id: 'cool',
+    label: 'Холодная (бирюза+синий)',
+    shortCode: 'холодный',
+    promptEn: 'cool frosty palette of teal, icy blue, silver and white snow',
+    mentorTip: 'Крутая зимняя гамма! Сделай герою тёмный или контрастный акцент, чтобы читался на снегу.',
+    swatch: ['#06B8BE', '#1D5E8E', '#CBEAF4', '#FFFFFF'],
+    heroColor: '#04898E',
+    giftColor: '#FF7C6B',
+    accentColor: '#98EEF2',
+  },
+  {
+    id: 'pastel',
+    label: 'Пастельная',
+    shortCode: 'пастель',
+    promptEn: 'soft pastel palette of blush pink, mint, baby blue and creamy gold',
+    mentorTip: 'В пастели важна чёткая обводка вокруг героя и подарка — тогда всё легко ловить.',
+    swatch: ['#F7A8B8', '#98DFC6', '#B3D9F7', '#FDE7A6'],
+    heroColor: '#E57A96',
+    giftColor: '#F7C948',
+    accentColor: '#D9F7EE',
+  },
+  {
+    id: 'rainbow',
+    label: 'Яркая радуга',
+    shortCode: 'радуга',
+    promptEn: 'cheerful vibrant rainbow candy color palette with clean outlines',
+    mentorTip: 'Яркие цвета — супер! Оставь фон спокойнее, чтобы подарки не сливались с ним.',
+    swatch: ['#FF5C77', '#FFD23F', '#06D6A0', '#5E72EB'],
+    heroColor: '#5E72EB',
+    giftColor: '#FFD23F',
+    accentColor: '#FF5C77',
+  },
+];
+
+export const STYLE_ART_MODES: StyleChipOption[] = [
+  {
+    id: 'cartoon',
+    label: 'Милый мультяшный',
+    shortCode: 'мультяшный',
+    promptEn: 'cute cozy 2D cartoon game art, smooth rounded shapes, soft cel shading, crisp clean outline',
+    mentorTip: 'Отличный выбор! Мультяшные герои отлично читаются даже в маленьком размере.',
+    previewImage: '/src/assets/images/style_example_cartoon_1798320073984.jpg',
+  },
+  {
+    id: 'pixel',
+    label: 'Пиксель-арт',
+    shortCode: 'пиксель',
+    promptEn: 'clean charming 16-bit pixel art game sprite style, crisp pixels, limited colors',
+    mentorTip: 'Настоящая ретро-аркада! Следи, чтобы у всех 4 картинок был один масштаб пикселей.',
+    previewImage: '/src/assets/images/style_example_pixel_1798320074614.jpg',
+  },
+  {
+    id: 'watercolor',
+    label: 'Акварельный',
+    shortCode: 'акварель',
+    promptEn: 'gentle storybook watercolor illustration style, soft brush texture, warm highlights',
+    mentorTip: 'Как новогодняя открытка! Попроси мягкую обводку, чтобы Photoroom чисто вырезал края.',
+    previewImage: '/src/assets/images/style_example_watercolor_1798320075181.jpg',
+  },
+  {
+    id: 'flat',
+    label: 'Плоский флэт',
+    shortCode: 'флэт',
+    promptEn: 'modern flat vector 2D game illustration, bold geometric shapes, minimal shading',
+    mentorTip: 'Чистые формы — самый простой вариант для вырезки фона и экспорта в Figma.',
+    previewImage: '/src/assets/images/style_example_flat_1798320075458.jpg',
+  },
+];
+
+export interface AssetChipOption {
+  id: string;
+  label: string;
+  promptEn: string;
+}
+
+export interface ConceptGroupDef {
+  id: string;
+  label: string;
+  customPlaceholder: string;
+  options: AssetChipOption[];
+}
+
+export interface SlotGrammarDef {
+  genitive: string;       // «сделать фон», «сделать героя»
+  accusative: string;     // «готовый фон», «готового героя»
+  possessive: string;     // «Твой фон», «Твоя льдина»
+  sampleLabel: string;    // «Пока образец студии → станет Твой фон»
+  customPlaceholder: string;
+  step1Hint: string;
+  step2Hint: string;
+  step3Hint: string;
+  step35Hint?: string;
+  step4Hint: string;
+  libraryBtnLabel: string;
+}
+
+export const ASSET_SLOT_GRAMMAR: Record<string, SlotGrammarDef> = {
+  background: {
+    genitive: 'фон',
+    accusative: 'готовый фон',
+    possessive: 'Твой фон',
+    sampleLabel: 'Пока образец студии → станет Твой фон после загрузки',
+    customPlaceholder: 'или опиши свой фон, детали, атмосферу…',
+    step1Hint: 'Низ картинки оставь спокойным — там будет бегать герой.',
+    step2Hint: 'Flow не открылся? Внизу есть готовый фон — бери его и иди дальше.',
+    step3Hint: 'Получилось не то? Жми «ещё раз» — это нормально, художники так делают.',
+    step4Hint: 'Как только картинка встанет — статус справа станет «Твой фон», и откроется «Следующий шаг».',
+    libraryBtnLabel: 'Взять готовый фон из библиотеки',
+  },
+  player: {
+    genitive: 'героя',
+    accusative: 'готового героя',
+    possessive: 'Твой герой',
+    sampleLabel: 'Пока образец студии → станет Твой герой после загрузки',
+    customPlaceholder: 'или опиши своего героя, одежду и характер…',
+    step1Hint: 'Сначала придумай образ: вид, одежду, настроение и яркий цвет — так герой запомнится.',
+    step2Hint: 'Flow не открылся? Внизу есть готовый герой — бери его и иди дальше.',
+    step3Hint: 'Получилось не то? Жми «ещё раз» — это нормально, художники так делают.',
+    step35Hint: 'Если фон убрался не весь — обведи героя кисточкой.',
+    step4Hint: 'Как только картинка встанет — статус справа станет «Твой герой», и откроется «Следующий шаг».',
+    libraryBtnLabel: 'Взять готового героя из библиотеки',
+  },
+  gift: {
+    genitive: 'подарок',
+    accusative: 'готовый подарок',
+    possessive: 'Твой подарок',
+    sampleLabel: 'Пока образец студии → станет Твой подарок после загрузки',
+    customPlaceholder: 'или опиши свой подарок, форму и декор…',
+    step1Hint: 'Делай подарок округлым и добрым на вид — чтобы его сразу хотелось поймать.',
+    step2Hint: 'Flow не открылся? Внизу есть готовый подарок — бери его и иди дальше.',
+    step3Hint: 'Получилось не то? Жми «ещё раз» — это нормально, художники так делают.',
+    step35Hint: 'Если фон убрался не весь — аккуратно обведи предмет кисточкой.',
+    step4Hint: 'Как только картинка встанет — статус справа станет «Твой подарок», и откроется «Следующий шаг».',
+    libraryBtnLabel: 'Взять готовый подарок из библиотеки',
+  },
+  hazard: {
+    genitive: 'льдину',
+    accusative: 'готовую льдину',
+    possessive: 'Твоя льдина',
+    sampleLabel: 'Пока образец студии → станет Твоя льдина после загрузки',
+    customPlaceholder: 'или опиши свою опасность и детали…',
+    step1Hint: 'Сделай форму острой и заметно другой, чем подарок — чтобы успеть увернуться.',
+    step2Hint: 'Flow не открылся? Внизу есть готовая льдина — бери её и иди дальше.',
+    step3Hint: 'Получилось не то? Жми «ещё раз» — это нормально, художники так делают.',
+    step35Hint: 'Если фон убрался не весь — обведи острые края кисточкой.',
+    step4Hint: 'Как только картинка встанет — статус справа станет «Твоя льдина», и откроется «Следующий шаг».',
+    libraryBtnLabel: 'Взять готовую льдину из библиотеки',
+  },
+  bonus: {
+    genitive: 'бонус',
+    accusative: 'готовый бонус',
+    possessive: 'Твой бонус',
+    sampleLabel: 'Пока образец студии → станет Твой бонус после загрузки',
+    customPlaceholder: 'или опиши свою редкую награду…',
+    step1Hint: 'Бонус должен выглядеть ценнее обычного подарка: блеск, золото, сияние.',
+    step2Hint: 'Flow не открылся? Можешь пропустить PRO-шаг или загрузить свою картинку позже.',
+    step3Hint: 'Получилось не то? Жми «ещё раз» — это нормально, художники так делают.',
+    step35Hint: 'Если фон убрался не весь — обведи награду кисточкой.',
+    step4Hint: 'Как только картинка встанет — статус справа станет «Твой бонус».',
+    libraryBtnLabel: 'Взять запасной бонус из библиотеки',
+  },
+  ui_badge: {
+    genitive: 'значок',
+    accusative: 'готовый значок',
+    possessive: 'Твой значок',
+    sampleLabel: 'Пока образец студии → станет Твой значок после загрузки',
+    customPlaceholder: 'или опиши логотип своей игры…',
+    step1Hint: 'Один крупный символ без мелких слов — так логотип читается даже маленьким.',
+    step2Hint: 'Flow не открылся? Этот PRO-шаг можно пропустить и вернуться к нему потом.',
+    step3Hint: 'Получилось не то? Жми «ещё раз» — это нормально, художники так делают.',
+    step35Hint: 'Если фон убрался не весь — обведи край круга кисточкой.',
+    step4Hint: 'Как только картинка встанет — статус справа станет «Твой значок».',
+    libraryBtnLabel: 'Взять запасной значок из библиотеки',
+  },
+};
+
+export const ASSET_CONCEPT_GROUPS: Record<string, ConceptGroupDef[]> = {
+  background: [
+    {
+      id: 'base',
+      label: 'Основа сцены',
+      customPlaceholder: 'своя основа сцены (например: крыша города, каток, замок)…',
+      options: [
+        { id: 'from_style', label: 'Как в моём стиле (из шага 1)', promptEn: 'scenic winter arcade background matching the chosen style guide, calm open bottom area for the running hero' },
+        { id: 'forest_glade', label: 'Поляна в лесу', promptEn: 'cozy snowy forest glade clearing with soft pine silhouettes far on the edges' },
+        { id: 'mountain_valley', label: 'Зимняя долина', promptEn: 'gentle wide snowy valley with distant soft mountains and quiet flat foreground' },
+        { id: 'ice_rink', label: 'Праздничный каток', promptEn: 'charming snowy park skating rink clearing with empty flat center' },
+      ],
+    },
+    {
+      id: 'time',
+      label: 'Время суток',
+      customPlaceholder: 'своё время или освещение (например: лунная ночь)…',
+      options: [
+        { id: 'twilight', label: 'Голубые сумерки', promptEn: 'magical deep twilight blue winter sky' },
+        { id: 'sunny_day', label: 'Ясный день', promptEn: 'soft bright winter morning daylight sky' },
+        { id: 'starry_night', label: 'Звёздная ночь', promptEn: 'peaceful starry night sky with subtle moonlight' },
+        { id: 'sunset', label: 'Розовый закат', promptEn: 'warm pastel rose and peach winter sunset sky' },
+      ],
+    },
+    {
+      id: 'weather',
+      label: 'Погода',
+      customPlaceholder: 'своя погода (например: золотая пыльца, метель вдалеке)…',
+      options: [
+        { id: 'light_snow', label: 'Лёгкий снежок', promptEn: 'sparse gentle falling snowflakes, clear air' },
+        { id: 'calm_clear', label: 'Тихо и ясно', promptEn: 'crisp calm clear winter air with soft glow' },
+        { id: 'aurora_glow', label: 'Сияние вверху', promptEn: 'soft glowing aurora ribbons high near the top sky' },
+        { id: 'soft_sparkle', label: 'Морозные искры', promptEn: 'delicate twinkling frosty air sparkles near the top sky' },
+      ],
+    },
+    {
+      id: 'edges',
+      label: 'Детали по краям',
+      customPlaceholder: 'свои детали по краям (например: снеговики, арки, сани)…',
+      options: [
+        { id: 'pines', label: 'Заснеженные ёлки', promptEn: 'snowy pine trees framing only the left and right edges, empty clean center' },
+        { id: 'lanterns', label: 'Фонарики и гирлянды', promptEn: 'warm glowing lanterns and garlands only along the outer edges, clean center' },
+        { id: 'houses', label: 'Домики вдалеке', promptEn: 'tiny cozy winter cottages with warm windows on the far horizon edges' },
+        { id: 'crystals', label: 'Кристаллы льда', promptEn: 'translucent ice crystal arches framing the left and right edges' },
+      ],
+    },
+  ],
+  player: [
+    {
+      id: 'species',
+      label: 'Вид героя',
+      customPlaceholder: 'свой герой (например: панда, дракончик, робот, эльф)…',
+      options: [
+        { id: 'penguin', label: 'Пингвин', promptEn: 'cute little penguin character facing forward' },
+        { id: 'snowman', label: 'Снеговик', promptEn: 'charming cute snowman character facing forward' },
+        { id: 'fox', label: 'Лисёнок', promptEn: 'adorable winter baby fox character with fluffy tail' },
+        { id: 'cat', label: 'Котёнок', promptEn: 'cute fluffy winter kitten character' },
+        { id: 'hedgehog', label: 'Ёжик', promptEn: 'sweet little winter hedgehog character' },
+        { id: 'polar_bear', label: 'Медвежонок', promptEn: 'cute chubby polar bear cub character' },
+        { id: 'bunny', label: 'Зайчик', promptEn: 'fluffy cute winter bunny rabbit with floppy ears' },
+        { id: 'reindeer', label: 'Оленёнок', promptEn: 'sweet little baby reindeer with tiny antlers and bright nose' },
+        { id: 'owl', label: 'Совёнок', promptEn: 'adorable round snowy owl chick character' },
+        { id: 'puppy', label: 'Щенок', promptEn: 'cheerful fluffy winter puppy dog character' },
+      ],
+    },
+    {
+      id: 'outfit',
+      label: 'Одежда и аксессуар',
+      customPlaceholder: 'своя одежда (например: корона, шарф в горошек, очки)…',
+      options: [
+        { id: 'scarf_hat', label: 'Вязаный шарф и шапка', promptEn: 'wearing a cozy knitted pom-pom beanie hat and fluttering scarf' },
+        { id: 'sweater', label: 'Уютный свитер', promptEn: 'wearing a patterned holiday winter sweater and tiny mittens' },
+        { id: 'santa_cap', label: 'Колпак и сапожки', promptEn: 'wearing a fluffy red festive cap with white trim and little boots' },
+        { id: 'earmuffs', label: 'Тёплые наушники и шарф', promptEn: 'wearing fluffy winter earmuffs and a chunky scarf' },
+        { id: 'cloak', label: 'Плащ с мехом', promptEn: 'wearing a tiny fairytale winter cape trimmed with soft white fur' },
+        { id: 'glasses_scarf', label: 'Круглые очки и шарф', promptEn: 'wearing cute round glasses and a cozy striped scarf' },
+        { id: 'vest_backpack', label: 'Жилетка и рюкзак', promptEn: 'wearing a puffy winter vest and tiny adventure backpack' },
+        { id: 'star_crown', label: 'Ободок со звездой', promptEn: 'wearing a festive headband with a tiny golden star and scarf' },
+      ],
+    },
+    {
+      id: 'vibe',
+      label: 'Характер и поза',
+      customPlaceholder: 'своё настроение или поза (например: бежит вбок, смеётся)…',
+      options: [
+        { id: 'joyful', label: 'Радостный, улыбается', promptEn: 'joyful excited smiling expression ready to catch gifts' },
+        { id: 'playful', label: 'Озорной, лапки вверх', promptEn: 'playful cheerful pose with arms raised up to catch falling gifts' },
+        { id: 'calm', label: 'Добрый и спокойный', promptEn: 'warm friendly gentle smile, standing balanced facing forward' },
+        { id: 'brave', label: 'Смелый искатель', promptEn: 'confident brave cute heroic pose with sparkling eyes' },
+        { id: 'winking', label: 'Подмигивает', promptEn: 'cute winking cheerful expression tilting head slightly' },
+        { id: 'dreamy', label: 'Мечтательный', promptEn: 'soft dreamy happy expression looking slightly upward' },
+        { id: 'dancing', label: 'Весёлый прыжок', promptEn: 'happy bouncy little jump pose catching gifts with joy' },
+      ],
+    },
+    {
+      id: 'prop',
+      label: 'Предмет в лапках',
+      customPlaceholder: 'свой предмет (например: сачок, коробка, колокольчик)…',
+      options: [
+        { id: 'empty_hands', label: 'Свободные лапки', promptEn: 'open paws ready to catch gifts' },
+        { id: 'basket', label: 'Плетёная корзинка', promptEn: 'holding a small cute wicker basket for catching gifts' },
+        { id: 'mittens', label: 'Большие варежки', promptEn: 'wearing oversized cozy mittens held forward' },
+        { id: 'lantern', label: 'Маленький фонарик', promptEn: 'holding a tiny glowing warm lantern in one hand' },
+        { id: 'bag', label: 'Мешочек для подарков', promptEn: 'holding an open festive pouch to catch gifts' },
+        { id: 'star_wand', label: 'Волшебная снежинка', promptEn: 'holding a glowing tiny snowflake charm' },
+      ],
+    },
+    {
+      id: 'colors',
+      label: 'Цвета образа',
+      customPlaceholder: 'свои цвета (например: фуксия + белый, #FF6B6B)…',
+      options: [
+        { id: 'red_gold', label: 'Красный + золото', promptEn: 'bright crimson red and warm golden accent colors' },
+        { id: 'teal_coral', label: 'Бирюза + коралл', promptEn: 'fresh teal and lively coral accent colors' },
+        { id: 'mint_berry', label: 'Мята + ягодный', promptEn: 'soft mint green and rich berry pink accent colors' },
+        { id: 'navy_amber', label: 'Синий + янтарный', promptEn: 'deep royal blue and glowing amber yellow accent colors' },
+        { id: 'lavender_cream', label: 'Лаванда + крем', promptEn: 'soft lavender purple and warm creamy white accent colors' },
+        { id: 'white_silver', label: 'Белый + серебро', promptEn: 'crisp snowy white, soft slate blue and shimmering silver accents' },
+        { id: 'cocoa_caramel', label: 'Какао + карамель', promptEn: 'cozy warm cocoa brown, caramel gold and cream accents' },
+      ],
+    },
+  ],
+  gift: [
+    {
+      id: 'shape',
+      label: 'Форма подарка',
+      customPlaceholder: 'своя форма (например: пряник, варежка, снежный шар)…',
+      options: [
+        { id: 'box', label: 'Коробка с бантом', promptEn: 'plump rounded gift box topped with a big cheerful bow' },
+        { id: 'star', label: 'Звезда', promptEn: 'friendly plump glowing gift star with a small ribbon' },
+        { id: 'bauble', label: 'Ёлочный шар', promptEn: 'glossy round festive Christmas tree bauble ornament' },
+        { id: 'bag', label: 'Мешочек', promptEn: 'chubby festive gift pouch tied with a golden cord' },
+        { id: 'candy', label: 'Конфета', promptEn: 'cute wrapped striped New Year holiday candy' },
+        { id: 'heart_box', label: 'Коробка-сердце', promptEn: 'cute rounded heart-shaped holiday gift box with ribbon' },
+      ],
+    },
+    {
+      id: 'material',
+      label: 'Материал и фактура',
+      customPlaceholder: 'свой материал (например: вязаный, деревянный, блестящий)…',
+      options: [
+        { id: 'glossy', label: 'Глянцевый', promptEn: 'smooth glossy painted surface with crisp clean highlights' },
+        { id: 'craft', label: 'Бумага и лента', promptEn: 'matte wrapped gift paper with satin ribbon texture' },
+        { id: 'velvet', label: 'Бархат и блеск', promptEn: 'soft velvet texture with subtle golden trim' },
+        { id: 'glass', label: 'Стеклянный', promptEn: 'shiny delicate festive glass look with gentle sparkle' },
+      ],
+    },
+    {
+      id: 'accent',
+      label: 'Акцент',
+      customPlaceholder: 'свой декор (например: звёздочки, колокольчик, бантики)…',
+      options: [
+        { id: 'gold_bow', label: 'Золотой бант', promptEn: 'bright golden ribbon and bow, warm cheerful contrast' },
+        { id: 'stripes', label: 'Полоски и снежинки', promptEn: 'cute candy stripes and tiny snowflake pattern' },
+        { id: 'warm_glow', label: 'Мягкое сияние', promptEn: 'subtle warm festive sparkle dots around the silhouette' },
+        { id: 'red_ribbon', label: 'Алая лента', promptEn: 'bold bright red ribbon and tag accent' },
+      ],
+    },
+  ],
+  hazard: [
+    {
+      id: 'shape',
+      label: 'Форма опасности',
+      customPlaceholder: 'своя опасность (например: злая шишка, грозовая тучка)…',
+      options: [
+        { id: 'icicle', label: 'Острая сосулька', promptEn: 'sharp pointed falling danger icicle crystal' },
+        { id: 'angry_snowball', label: 'Злой снежный ком', promptEn: 'mischievous grumpy falling snowball with sharp frost spikes and angry eyebrows' },
+        { id: 'ice_urchin', label: 'Колючий ёж-лёд', promptEn: 'spiky jagged ice hazard crystal ball with menacing sharp points' },
+        { id: 'cracked_block', label: 'Расколотая глыба', promptEn: 'heavy angular jagged falling ice chunk with deep cracks' },
+        { id: 'ice_star', label: 'Колючая звезда', promptEn: 'sharp menacing jagged crystal ice shuriken star' },
+      ],
+    },
+    {
+      id: 'material',
+      label: 'Материал и фактура',
+      customPlaceholder: 'своя фактура (например: дымчатый лёд, острый камень)…',
+      options: [
+        { id: 'crystal_ice', label: 'Прозрачный лёд', promptEn: 'hard sharp faceted glacial ice texture with crisp white specular edges' },
+        { id: 'cracked_frost', label: 'Иней и трещины', promptEn: 'rough frosted surface with dark contrasting cracks' },
+        { id: 'metallic_cold', label: 'Колючий иней', promptEn: 'hard frozen shards pointing outward cleanly' },
+      ],
+    },
+    {
+      id: 'accent',
+      label: 'Опасный акцент',
+      customPlaceholder: 'свой акцент опасности (например: молнии, фиолетовый край)…',
+      options: [
+        { id: 'coral_warn', label: 'Коралловый блик', promptEn: 'warning coral-red inner glint contrasting sharply against the ice' },
+        { id: 'dark_blue', label: 'Тёмно-синий контур', promptEn: 'bold deep indigo-blue sharp outline for instant danger reading' },
+        { id: 'electric_cyan', label: 'Резкий ледяной край', promptEn: 'high-contrast crisp icy cyan edge flare and sharp shadow' },
+      ],
+    },
+  ],
+  bonus: [
+    {
+      id: 'shape',
+      label: 'Вид награды',
+      customPlaceholder: 'свой бонус (например: ключик, золотое перо, пончик)…',
+      options: [
+        { id: 'gold_coin', label: 'Золотая монета', promptEn: 'shiny golden coin with a snowflake relief emblem' },
+        { id: 'star_ornament', label: 'Звезда-игрушка', promptEn: 'radiant golden Christmas star bonus ornament' },
+        { id: 'crystal_heart', label: 'Золотой кристалл', promptEn: 'precious faceted glowing golden winter crystal' },
+        { id: 'lollipop', label: 'Сияющий леденец', promptEn: 'golden-striped glowing holiday lollipop' },
+      ],
+    },
+    {
+      id: 'accent',
+      label: 'Эффект ценности',
+      customPlaceholder: 'свой эффект (например: коронка, радужные искры)…',
+      options: [
+        { id: 'glow_aura', label: 'Тёплое сияние', promptEn: 'warm radiant golden sparkle glow' },
+        { id: 'ribbon_gem', label: 'Драгоценный блеск', promptEn: 'crisp jewel shine highlights and tiny stars' },
+      ],
+    },
+  ],
+  ui_badge: [
+    {
+      id: 'shape',
+      label: 'Композиция логотипа',
+      customPlaceholder: 'своя идея эмблемы (например: пингвин на подарке)…',
+      options: [
+        { id: 'hero_circle', label: 'Герой в круге', promptEn: 'round game emblem badge featuring the cute hero and gift inside a clean circle frame, no text' },
+        { id: 'gift_star', label: 'Подарок со звездой', promptEn: 'round game icon badge with a festive gift box and bright star above, no text' },
+        { id: 'shield_logo', label: 'Щит с короной', promptEn: 'cute fairytale crest badge with a snowflake, gift and winter crown, no text' },
+      ],
+    },
+    {
+      id: 'accent',
+      label: 'Оформление рамки',
+      customPlaceholder: 'своя рамка (например: еловые ветки, звёздный венок)…',
+      options: [
+        { id: 'gold_ring', label: 'Золотая рамка', promptEn: 'polished golden border ring with clean crisp edges' },
+        { id: 'frost_ring', label: 'Ледяной кант', promptEn: 'crisp icy blue and white scalloped emblem border' },
+      ],
+    },
+  ],
+};
+
+export interface MiniCheckDef {
+  id: string;
+  label: string;
+}
+
+export const ASSET_MINI_CHECKS: Record<string, MiniCheckDef[]> = {
+  background: [
+    { id: 'calm_bottom', label: 'Низ картинки спокойный — там бегает герой' },
+    { id: 'no_noise_center', label: 'Нет букв, лиц и лишнего шума в центре' },
+  ],
+  sprite: [
+    { id: 'clear_silhouette', label: 'Чёткий силуэт — узнаётся с первого взгляда' },
+    { id: 'visible_on_bg', label: 'Хорошо виден поверх твоего фона' },
+    { id: 'no_white_box', label: 'Нет белого квадрата вокруг (чистый PNG)' },
+  ],
+};
+
 export const ASSET_TEMPLATES: AssetSlotTemplate[] = [
   {
-    slotId: 'player',
-    stepIndex: 1,
-    durationLabel: '3 мин',
-    title: 'Персонаж',
-    description: 'Главный герой, который ловит подарки и уворачивается от льдин внизу экрана.',
-    stepGoal: 'Нарисуй или подготовь главного героя в квадрате 256×256 px, чтобы он чётко читался на снегу.',
+    slotId: 'background',
+    stepIndex: 2,
+    durationLabel: '≈3 мин',
+    title: 'Фон сцены',
+    shortTitle: 'Фон',
+    description: 'Спокойный зимний пейзаж, поверх которого падают все предметы и проверяется контраст героев.',
+    stepGoal: 'Начнём с фона — это самый быстрый шаг (без вырезания фона). В Flow выбери соотношение 9:16 (Истории), сайт сам подгонит его на всё поле игры.',
     stepHowTo: [
-      'Создай холст 256×256 px (или загрузи любую картинку — сайт сам подгонит её в квадрат 256×256).',
-      'Поставь героя по центру и оставь прозрачный фон (PNG/WebP), чтобы вокруг не было белого прямоугольника.',
-      'Сделай яркий силуэт (шарф, шапка или сани), чтобы игрока сразу было видно внизу поля.',
+      'Открой Flow и выбери формат 9:16 (Истории) — холст в пикселях там не нужен.',
+      'Вставь готовый промпт (или опиши свой фон) и сохрани картинку.',
+      'Загрузи сюда — сайт сам аккуратно подгонит её под игровое поле.',
+    ],
+    balanceTip: 'Не перегружай центр мелкими деталями — там падают подарки и льдины.',
+    contrastTip: 'Спокойные тона без белых вспышек — так герой и подарки видны сразу.',
+    required: true,
+    flowRatioLabel: '9:16',
+    flowHint: 'В Flow выбери 9:16 — сайт сам подгонит фон под всё поле игры.',
+    needsPhotoroom: false,
+    gameDisplaySize: 'всё поле',
+    recommendedSize: '9:16 в Flow → всё поле (1400×1040)',
+    targetWidth: 1400,
+    targetHeight: 1040,
+    fitMode: 'cover',
+    acceptedFormats: 'JPG, PNG, WebP',
+    defaultImage: DEFAULT_IMAGES.background,
+    defaultWidth: 700,
+    defaultHeight: 520,
+    inGameRole: 'background',
+  },
+  {
+    slotId: 'player',
+    stepIndex: 3,
+    durationLabel: '≈3 мин',
+    title: 'Герой',
+    shortTitle: 'Герой',
+    description: 'Главный персонаж, который ловит подарки и уворачивается от льдин внизу экрана.',
+    stepGoal: 'В Google Flow выбери 1:1 (Профиль) — сайт сам подгонит героя под ~256×256 px для игры.',
+    stepHowTo: [
+      'Продумай внешность героя: вид, одежду, характер и цвета.',
+      'В Flow выбери соотношение 1:1 и сгенерируй картинку.',
+      'Убери белый фон в Photoroom и загрузи прозрачный PNG сюда.',
     ],
     balanceTip: 'Центр картинки должен совпадать с телом героя — так поимка ощущается честно.',
-    contrastTip: 'Хорошо заметен на светлом снегу; лучше PNG/WebP с прозрачным фоном.',
+    contrastTip: 'Герой накладывается прямо на твой фон из шага 2 — проверь, не сливается ли он.',
     required: true,
-    recommendedSize: '256×256 px',
+    flowRatioLabel: '1:1',
+    flowHint: 'В Flow выбери 1:1 — сайт сам подгонит под ~256×256.',
+    needsPhotoroom: true,
+    gameDisplaySize: '~256×256',
+    recommendedSize: '1:1 в Flow → ~256×256 px',
     targetWidth: 256,
     targetHeight: 256,
     fitMode: 'contain',
@@ -517,20 +1046,25 @@ export const ASSET_TEMPLATES: AssetSlotTemplate[] = [
   },
   {
     slotId: 'gift',
-    stepIndex: 2,
-    durationLabel: '3 мин',
+    stepIndex: 4,
+    durationLabel: '≈3 мин',
     title: 'Подарок',
+    shortTitle: 'Подарок',
     description: 'Основной полезный предмет (+1 очко). Пропуск подарка не отнимает жизнь.',
-    stepGoal: 'Подготовь дружелюбный подарок 192×192 px с мягкой формой, который хочется ловить.',
+    stepGoal: 'В Flow выбери 1:1 — сайт сам подгонит подарок под игровой размер ~80×80 px (с запасом чёткости).',
     stepHowTo: [
-      'Используй квадрат 192×192 px — подарок чуть меньше героя, чтобы его было приятно ловить.',
-      'Выбери округлую или аккуратную форму коробки с лентой и бантом.',
-      'Возьми тёплые или бирюзовые цвета, чтобы подарок резко отличался от опасной льдины.',
+      'Выбери форму, материал и акцент подарка.',
+      'В Flow выбери 1:1 и сгенерируй один предмет по центру на белом фоне.',
+      'Вырежи фон на photoroom.com и загрузи прозрачный PNG.',
     ],
-    balanceTip: 'Сделай форму округлой или квадратной — её легко отличить от колючей льдины.',
-    contrastTip: 'Яркие тёплые или бирюзовые цвета, чтобы подарок не сливался с фоном.',
+    balanceTip: 'Округлая или аккуратная форма — легко отличить от колючей льдины.',
+    contrastTip: 'Яркие тёплые или контрастные цвета, чтобы подарок выделялся на твоём фоне.',
     required: true,
-    recommendedSize: '192×192 px',
+    flowRatioLabel: '1:1',
+    flowHint: 'В Flow выбери 1:1 — сайт сам подгонит под ~80×80.',
+    needsPhotoroom: true,
+    gameDisplaySize: '~80×80',
+    recommendedSize: '1:1 в Flow → ~80×80 px',
     targetWidth: 192,
     targetHeight: 192,
     fitMode: 'contain',
@@ -542,20 +1076,25 @@ export const ASSET_TEMPLATES: AssetSlotTemplate[] = [
   },
   {
     slotId: 'hazard',
-    stepIndex: 3,
-    durationLabel: '3 мин',
-    title: 'Опасная льдина',
+    stepIndex: 5,
+    durationLabel: '≈3 мин',
+    title: 'Льдина',
+    shortTitle: 'Льдина',
     description: 'Единственный предмет, который отнимает 1 жизнь при столкновении.',
-    stepGoal: 'Сделай острый, тревожный силуэт льдины 160×160 px — игрок должен распознать угрозу за долю секунды.',
+    stepGoal: 'В Flow выбери 1:1 — сайт сам подгонит опасный предмет под ~80×80 px.',
     stepHowTo: [
-      'Размер холста — 160×160 px (чуть компактнее подарка, чтобы от неё было реально увернуться).',
-      'Используй острые углы, шипы или трещины — форма сама предупреждает об опасности.',
-      'Добавь кораллово-красный или тёмно-синий акцент для быстрого считывания в движении.',
+      'Выбери форму, фактуру и тревожный акцент льдины.',
+      'В Flow выбери 1:1 — предмет получится крупным, по центру на белом фоне.',
+      'Убери белый фон в Photoroom и загрузи прозрачный PNG.',
     ],
-    balanceTip: 'Острый, «колючий» силуэт — игрок должен мгновенно понимать, что нужно увернуться.',
-    contrastTip: 'Тревожный кораллово-красный или тёмно-ледяной акцент, непохожий на подарок.',
+    balanceTip: 'Острый, «колючий» силуэт — игрок за долю секунды понимает, что нужно увернуться.',
+    contrastTip: 'Непохожа на подарок ни формой, ни цветом.',
     required: true,
-    recommendedSize: '160×160 px',
+    flowRatioLabel: '1:1',
+    flowHint: 'В Flow выбери 1:1 — сайт сам подгонит под ~80×80.',
+    needsPhotoroom: true,
+    gameDisplaySize: '~80×80',
+    recommendedSize: '1:1 в Flow → ~80×80 px',
     targetWidth: 160,
     targetHeight: 160,
     fitMode: 'contain',
@@ -566,45 +1105,26 @@ export const ASSET_TEMPLATES: AssetSlotTemplate[] = [
     inGameRole: 'hazard',
   },
   {
-    slotId: 'background',
-    stepIndex: 4,
-    durationLabel: '3 мин',
-    title: 'Фоновая сцена',
-    description: 'Спокойный зимний пейзаж, поверх которого падают все предметы.',
-    stepGoal: 'Подбери или нарисуй зимний фон 1400×1040 px (4:3), на котором отлично видны и герой, и текст очков.',
-    stepHowTo: [
-      'Формат сцены — 1400×1040 px (соотношение 4:3, как у игрового окна 700×520).',
-      'Сделай центр и верхние углы спокойными без мелкого пёстрого узора — там падают предметы и стоят очки.',
-      'Загрузи картинку любого размера — сайт автоматически аккуратно обрежет её под 1400×1040 px.',
-    ],
-    balanceTip: 'Не перегружай центр мелкими деталями — там падают подарки и льдины.',
-    contrastTip: 'Приглушённые светло-голубые или сумеречные тона без ярких белых вспышек.',
-    required: true,
-    recommendedSize: '1400×1040 px (4:3)',
-    targetWidth: 1400,
-    targetHeight: 1040,
-    fitMode: 'cover',
-    acceptedFormats: 'JPG, PNG, WebP',
-    defaultImage: DEFAULT_IMAGES.background,
-    defaultWidth: 700,
-    defaultHeight: 520,
-    inGameRole: 'background',
-  },
-  {
     slotId: 'bonus',
-    stepIndex: 5,
-    durationLabel: 'PRO · 2 мин',
+    stepIndex: 6,
+    durationLabel: 'PRO · ≈2 мин',
     title: 'Золотой бонус',
-    description: 'Редкая звезда для PRO-шага (+3 очка и продление комбо-серии).',
-    stepGoal: 'Создай особую золотую награду 160×160 px, которая выглядит ценнее обычного подарка.',
+    shortTitle: 'Бонус',
+    description: 'Редкая награда для PRO-шага (+3 очка и продление комбо-серии).',
+    stepGoal: 'Опциональный PRO-шаг: в Flow выбери 1:1 — сайт сам подгонит золотой бонус под ~80×80 px.',
     stepHowTo: [
-      'Целевой размер — 160×160 px на прозрачном фоне.',
-      'Лучше всего работает форма звезды или сияющего кристалла с тёплым золотым цветом.',
+      'Выбери вид награды и эффект ценности.',
+      'В Flow выбери 1:1 и сгенерируй предмет на белом фоне.',
+      'Вырежи фон в Photoroom и загрузи прозрачный PNG.',
     ],
-    balanceTip: 'Должен выглядеть ценнее обычного подарка (форма звезды, свечение).',
-    contrastTip: 'Тёплое золото — мгновенно притягивает взгляд среди снега.',
+    balanceTip: 'Должен выглядеть ценнее обычного подарка (золото, свечение, звезда).',
+    contrastTip: 'Тёплое золото — мгновенно притягивает взгляд на зимнем фоне.',
     required: false,
-    recommendedSize: '160×160 px',
+    flowRatioLabel: '1:1',
+    flowHint: 'В Flow выбери 1:1 — сайт сам подгонит под ~80×80.',
+    needsPhotoroom: true,
+    gameDisplaySize: '~80×80',
+    recommendedSize: '1:1 в Flow → ~80×80 px',
     targetWidth: 160,
     targetHeight: 160,
     fitMode: 'contain',
@@ -616,19 +1136,25 @@ export const ASSET_TEMPLATES: AssetSlotTemplate[] = [
   },
   {
     slotId: 'ui_badge',
-    stepIndex: 6,
-    durationLabel: 'PRO · 2 мин',
+    stepIndex: 7,
+    durationLabel: 'PRO · ≈2 мин',
     title: 'Значок игры',
-    description: 'Необязательная эмблема для оформления проекта и импорта в Figma.',
-    stepGoal: 'Подготовь аккуратную иконку игры 128×128 px без мелкого текста.',
+    shortTitle: 'Значок',
+    description: 'Эмблема твоей игры (герой + подарок в круге) — финальный штрих дизайнера.',
+    stepGoal: 'Нарисуй эмблему своей игры! В Flow выбери 1:1 — сайт сделает аккуратную иконку.',
     stepHowTo: [
-      'Размер иконки — 128×128 px (PNG с прозрачным фоном).',
-      'Оставь один крупный узнаваемый символ, чтобы он читался даже в уменьшенном виде.',
+      'Выбери композицию и рамку логотипа.',
+      'В Flow выбери 1:1 — попроси крупный символ без мелкого текста.',
+      'Вырежи фон в Photoroom и загрузи PNG — у твоей игры появится своё лого!',
     ],
-    balanceTip: 'Простой крупный символ, читаемый даже в маленьком размере.',
-    contrastTip: 'Прозрачный фон PNG или WebP без тонкого мелкого текста.',
+    balanceTip: 'Один крупный узнаваемый символ, читаемый даже в маленьком размере.',
+    contrastTip: 'Прозрачный фон PNG без тонкого мелкого текста.',
     required: false,
-    recommendedSize: '128×128 px',
+    flowRatioLabel: '1:1',
+    flowHint: 'В Flow выбери 1:1 — сайт сам подгонит под иконку.',
+    needsPhotoroom: true,
+    gameDisplaySize: 'иконка',
+    recommendedSize: '1:1 в Flow → иконка (128×128)',
     targetWidth: 128,
     targetHeight: 128,
     fitMode: 'contain',
@@ -2916,3 +3442,202 @@ def update(dt):
 ];
 
 export const DEFAULT_MAIN_CODE = LAB_TASKS[4].solutionCode;
+
+export const DESIGN_IMPLICIT_CHECKS: Record<string, ImplicitCheckDef> = {
+  background: {
+    id: 'des-bg-composition',
+    domain: 'design',
+    skill: 'Композиция арены',
+    stepId: 'background',
+    kicker: 'Идея геймдизайнера',
+    prompt: 'Что лучше оставить в нижней части фона, где будет бегать герой?',
+    options: [
+      {
+        id: 'calm',
+        label: 'Спокойный снег без мелких деталей',
+        optimal: true,
+        reaction: 'Отличный приём — на спокойном низе герой и падающие предметы читаются мгновенно.',
+      },
+      {
+        id: 'busy',
+        label: 'Много ёлок, гирлянд и ярких игрушек',
+        optimal: false,
+        reaction: 'Так бывает красиво, но в динамичной игре герой может слиться с мелочами — следи за читаемостью!',
+      },
+    ],
+    mentorLabel: 'Композиция нижней зоны фона',
+    mentorQuestion: 'Почему нижнюю часть фона обычно оставляют более спокойной?',
+  },
+  player: {
+    id: 'des-player-contrast',
+    domain: 'design',
+    skill: 'Читаемость и контраст',
+    stepId: 'player',
+    kicker: 'Идея геймдизайнера',
+    prompt: 'Как сделать, чтобы герой не потерялся на зимнем фоне?',
+    options: [
+      {
+        id: 'contrast',
+        label: 'Контрастные цвета и чёткий силуэт',
+        optimal: true,
+        reaction: 'Да! В играх главный герой всегда выделяется по цвету и контуру, чтобы взгляд ловил его сразу.',
+      },
+      {
+        id: 'same',
+        label: 'Покрасить его в те же оттенки, что и фон',
+        optimal: false,
+        reaction: 'Это создаёт эффект маскировки — в игре на реакцию игроку будет тяжелее следить за героем.',
+      },
+    ],
+    mentorLabel: 'Контраст персонажа на фоне',
+    mentorQuestion: 'Какой цвет шарфа или детали лучше выделит героя на твоём фоне?',
+  },
+  gift: {
+    id: 'des-gift-clarity',
+    domain: 'design',
+    skill: 'Визуальное отличие предметов',
+    stepId: 'gift',
+    kicker: 'Идея геймдизайнера',
+    prompt: 'Как игрок за долю секунды поймёт, что этот предмет полезный?',
+    options: [
+      {
+        id: 'warm',
+        label: 'Тёплый яркий цвет и понятная форма',
+        optimal: true,
+        reaction: 'Точно! Тёплые акценты и знакомый силуэт подарка срабатывают без слов и инструкций.',
+      },
+      {
+        id: 'tiny',
+        label: 'Сделать его прозрачным и бледно-синим',
+        optimal: false,
+        reaction: 'Бледные оттенки теряются среди снежинок и могут выглядеть как опасная льдина.',
+      },
+    ],
+    mentorLabel: 'Считываемость награды',
+    mentorQuestion: 'Чем визуально должен отличаться подарок от опасного предмета?',
+  },
+  hazard: {
+    id: 'des-hazard-distinction',
+    domain: 'design',
+    skill: 'Читаемость и контраст',
+    stepId: 'hazard',
+    kicker: 'Идея геймдизайнера',
+    prompt: 'Чем опасная льдина должна отличаться от подарка на экране?',
+    options: [
+      {
+        id: 'shape_color',
+        label: 'Другой формой (острые грани) и цветом',
+        optimal: true,
+        reaction: 'Супер-приём: разные форма и цвет позволяют отличать угрозу даже боковым зрением.',
+      },
+      {
+        id: 'similar',
+        label: 'Такой же коробкой, просто без бантика',
+        optimal: false,
+        reaction: 'Игрок будет постоянно путаться при высокой скорости падения — лучше разная форма.',
+      },
+    ],
+    mentorLabel: 'Различимость угрозы и награды',
+    mentorQuestion: 'Как игрок за полсекунды поймёт, от чего уворачиваться, а что ловить?',
+  },
+};
+
+export const CODING_IMPLICIT_CHECKS: Record<string, ImplicitCheckDef> = {
+  'task-1': {
+    id: 'code-t1-move',
+    domain: 'coding',
+    skill: 'Игровой цикл и движение',
+    stepId: 'task-1',
+    kicker: 'Мысль разработчика',
+    prompt: 'Если герой должен бежать вправо, что меняется у его координаты x?',
+    options: [
+      {
+        id: 'plus',
+        label: 'x увеличивается (+=)',
+        optimal: true,
+        reaction: 'Верно! В играх отсчёт x идёт слева направо, поэтому движение вправо всегда прибавляет к x.',
+      },
+      {
+        id: 'minus',
+        label: 'x уменьшается (−=)',
+        optimal: false,
+        reaction: 'Уменьшение x уводит героя к левому краю (к нулю). Попробуй сравнить в живой игре!',
+      },
+    ],
+    mentorLabel: 'Направление оси X',
+    mentorQuestion: 'Куда движется герой, если написать player.x -= 200 * dt?',
+  },
+  'task-2': {
+    id: 'code-t2-random',
+    domain: 'coding',
+    skill: 'Переменные и очки',
+    stepId: 'task-2',
+    kicker: 'Мысль разработчика',
+    prompt: 'Что произойдёт, если подарок всегда появляется в одном и том же x?',
+    options: [
+      {
+        id: 'boring',
+        label: 'Игрок встанет в одну точку — станет скучно',
+        optimal: true,
+        reaction: 'Именно поэтому в аркадах используют random.randint — каждая попытка ощущается живой.',
+      },
+      {
+        id: 'faster',
+        label: 'Игра сама ускорится в два раза',
+        optimal: false,
+        reaction: 'Координата x отвечает только за место появления, а не за скорость падения.',
+      },
+    ],
+    mentorLabel: 'Случайный спавн подарков',
+    mentorQuestion: 'Зачем менять координату x подарка после того, как он долетел до низа?',
+  },
+  'task-3': {
+    id: 'code-t3-overlap',
+    domain: 'coding',
+    skill: 'Столкновения и жизни',
+    stepId: 'task-3',
+    kicker: 'Мысль разработчика',
+    prompt: 'Почему после поимки подарка его сразу переносят обратно наверх?',
+    options: [
+      {
+        id: 'once',
+        label: 'Чтобы не начислелось 100 очков за одно касание',
+        optimal: true,
+        reaction: 'Точное наблюдение! update работает десятки раз в секунду, поэтому перенос защищает счёт.',
+      },
+      {
+        id: 'style',
+        label: 'Просто чтобы подарок выглядел меньше',
+        optimal: false,
+        reaction: 'Перенос не меняет размер — без него игра бы засчитывала одно касание каждый кадр.',
+      },
+    ],
+    mentorLabel: 'Обработка столкновения с подарком',
+    mentorQuestion: 'Что случится со счётом, если забыть сбросить подарок наверх при касании?',
+  },
+  'task-4': {
+    id: 'code-t4-lives',
+    domain: 'coding',
+    skill: 'Столкновения и жизни',
+    stepId: 'task-4',
+    kicker: 'Мысль разработчика',
+    prompt: 'Какое событие в финальной игре должно отнимать жизнь?',
+    options: [
+      {
+        id: 'hazard',
+        label: 'Только столкновение с опасной льдиной',
+        optimal: true,
+        reaction: 'Классический баланс аркады: пропуск подарка просто сбивает серию, а удар — жизнь.',
+      },
+      {
+        id: 'catch',
+        label: 'Каждая поимка подарка',
+        optimal: false,
+        reaction: 'Тогда игрок бы проигрывал за то, что играет хорошо! Подарок добавляет очки, а не снимает жизни.',
+      },
+    ],
+    mentorLabel: 'Правила потери жизней',
+    mentorQuestion: 'Чем отличается реакция игры на подарок от реакции на опасную льдину?',
+  },
+};
+
