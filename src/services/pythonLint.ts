@@ -1,5 +1,7 @@
 export interface PreRunWarning {
   line: number;
+  headerLine?: number;
+  fixKind?: 'empty_block' | 'indent' | 'colon';
   title: string;
   tip: string;
   kind: 'colon' | 'indent' | 'equals' | 'cyrillic' | 'global' | 'quote';
@@ -122,6 +124,7 @@ export function lintPythonBeforeRun(code: string): PreRunWarning[] {
     if (/^(if|elif|else|def|for)\b/.test(codeTrim) && !codeTrim.endsWith(':')) {
       warnings.push({
         line: lineNo,
+        fixKind: 'colon',
         kind: 'colon',
         title: `Строка ${lineNo}: забыто двоеточие «:» в конце`,
         tip: 'После условий if / elif / else, циклов for и def всегда ставится двоеточие «:».',
@@ -142,22 +145,51 @@ export function lintPythonBeforeRun(code: string): PreRunWarning[] {
       }
     }
 
-    // Missing indentation on the next non-empty code line after ':'
+    // Missing indentation or empty block after ':'
     if (codeTrim.endsWith(':')) {
+      let foundNextCode = false;
       for (let j = i + 1; j < lines.length; j++) {
         const nxtRaw = lines[j];
         const nxtTrim = nxtRaw.trim();
         if (!nxtTrim || nxtTrim.startsWith('#')) continue;
+        foundNextCode = true;
         const nxtIndent = nxtRaw.match(/^\s*/)?.[0].replace(/\t/g, '    ').length ?? 0;
         if (nxtIndent <= indent) {
-          warnings.push({
-            line: j + 1,
-            kind: 'indent',
-            title: `Строка ${j + 1}: нужен отступ в 4 пробела`,
-            tip: `Команда после строки ${lineNo} («:») должна быть сдвинута вправо на 4 пробела.`,
-          });
+          const isSiblingOrBlankSeparated =
+            j > i + 1 || /^(?:if|elif|else|def|for)\b/.test(nxtTrim);
+          if (isSiblingOrBlankSeparated) {
+            const targetLine = Math.min(lines.length, lineNo + 1);
+            warnings.push({
+              line: targetLine,
+              headerLine: lineNo,
+              fixKind: 'empty_block',
+              kind: 'indent',
+              title: `Строки ${lineNo}–${targetLine}: нужен отступ после «:»`,
+              tip: `После твоей строки ${lineNo} с «:» Python ждёт команду с отступом. Добавь строку ${targetLine} с отступом в 4 пробела (вспомни тему «Отступ» из разминки).`,
+            });
+          } else {
+            warnings.push({
+              line: j + 1,
+              headerLine: lineNo,
+              fixKind: 'indent',
+              kind: 'indent',
+              title: `Строка ${j + 1}: нужен отступ в 4 пробела`,
+              tip: `После твоей строки ${lineNo} с «:» сдвинь строку ${j + 1} на 4 пробела вправо (вспомни тему «Отступ» из разминки).`,
+            });
+          }
         }
         break;
+      }
+      if (!foundNextCode) {
+        const targetLine = lineNo + 1;
+        warnings.push({
+          line: targetLine,
+          headerLine: lineNo,
+          fixKind: 'empty_block',
+          kind: 'indent',
+          title: `Строки ${lineNo}–${targetLine}: нужен отступ после «:»`,
+          tip: `После твоей строки ${lineNo} с «:» Python ждёт команду с отступом. Добавь строку ${targetLine} с отступом в 4 пробела (вспомни тему «Отступ» из разминки).`,
+        });
       }
     }
 
@@ -174,40 +206,118 @@ export function lintPythonBeforeRun(code: string): PreRunWarning[] {
 export function autoFixIndentation(code: string): string {
   const rawLines = code.replace(/\r\n/g, '\n').split('\n');
   const out: string[] = [];
-  let prevHeaderIndent: number | null = null;
+  let inUpdate = false;
+  let justSawColonIndent: number | null = null;
+  let activeIfBodyIndent: number | null = null;
+  let inBracketBlock = false;
 
   for (let i = 0; i < rawLines.length; i++) {
     const expanded = rawLines[i].replace(/\t/g, '    ');
     const trimmed = expanded.trim();
+
     if (!trimmed) {
       out.push('');
+      justSawColonIndent = null;
+      activeIfBodyIndent = null;
       continue;
     }
 
     const curIndent = expanded.match(/^\s*/)?.[0].length ?? 0;
-    // Keep comment alignment tidy relative to header
+
     if (trimmed.startsWith('#')) {
-      out.push(expanded);
+      // Snap stray 0-indent comments right inside update body when helpful, otherwise keep tidy
+      if (trimmed.startsWith('# ТВОЙ ШАГ') && inUpdate && curIndent === 0) {
+        out.push('    ' + trimmed);
+      } else {
+        out.push(expanded);
+      }
+      if (justSawColonIndent === null) {
+        activeIfBodyIndent = null;
+      }
+      continue;
+    }
+
+    const codeOnly = stripStringsAndComments(trimmed).trim();
+
+    if (/^def\s+update\s*\(/.test(codeOnly)) {
+      inUpdate = true;
+      justSawColonIndent = 0;
+      activeIfBodyIndent = null;
+      out.push(trimmed);
+      continue;
+    }
+
+    if (trimmed === ']') {
+      inBracketBlock = false;
+      out.push(trimmed);
       continue;
     }
 
     let nextIndent = curIndent;
-    if (prevHeaderIndent !== null && curIndent <= prevHeaderIndent) {
-      nextIndent = prevHeaderIndent + 4;
-    } else if (curIndent % 4 === 2 || curIndent % 4 === 3) {
-      // Snap 2-3 space accidental indent to nearest 4
-      nextIndent = Math.round(curIndent / 4) * 4;
+
+    if (inBracketBlock) {
+      nextIndent = Math.max(4, curIndent === 0 ? 4 : Math.round(curIndent / 4) * 4);
+    } else if (justSawColonIndent !== null && curIndent <= justSawColonIndent) {
+      nextIndent = justSawColonIndent + 4;
+    } else if (
+      inUpdate &&
+      curIndent === 0 &&
+      !/^(from|import|player|gift|bonus|hazard|gifts|score|lives|combo|speed|gift_speed|hazard_speed)\b/.test(codeOnly)
+    ) {
+      if (/^(if|elif|else|for)\b/.test(codeOnly)) {
+        nextIndent = 4;
+      } else {
+        nextIndent = activeIfBodyIndent ?? 4;
+      }
+    } else if (inUpdate && activeIfBodyIndent !== null && curIndent === 0) {
+      nextIndent = activeIfBodyIndent;
+    } else if (curIndent % 4 !== 0) {
+      nextIndent = Math.max(inUpdate ? 4 : 0, Math.round(curIndent / 4) * 4);
+    }
+
+    // Top-level 'if'/'for' blocks inside update(dt) always sit at 4 spaces unless nested inside 'for'
+    if (inUpdate && /^(if|elif|else|for)\b/.test(codeOnly) && nextIndent === 0) {
+      nextIndent = 4;
     }
 
     out.push(' '.repeat(nextIndent) + trimmed);
 
-    const codeOnly = stripStringsAndComments(trimmed).trim();
+    if (codeOnly.endsWith('[')) {
+      inBracketBlock = true;
+    }
+
     if (codeOnly.endsWith(':')) {
-      prevHeaderIndent = nextIndent;
+      justSawColonIndent = nextIndent;
+      activeIfBodyIndent = nextIndent + 4;
     } else {
-      prevHeaderIndent = null;
+      justSawColonIndent = null;
+      if (inUpdate && nextIndent <= 4) {
+        activeIfBodyIndent = null;
+      }
     }
   }
 
   return out.join('\n');
+}
+
+/**
+ * Inserts a properly indented placeholder line right below an empty ':' header
+ * so the block stops failing with IndentationError and can be filled immediately.
+ */
+export function fixEmptyBlockAfterColon(code: string, headerLine: number): string {
+  const lines = code.replace(/\r\n/g, '\n').split('\n');
+  const idx = headerLine - 1;
+  if (idx < 0 || idx >= lines.length) return code;
+
+  const headerRaw = lines[idx].replace(/\t/g, '    ');
+  const headerIndent = headerRaw.match(/^\s*/)?.[0] ?? '';
+  const bodyIndent = `${headerIndent}    `;
+  const targetIdx = idx + 1;
+
+  if (targetIdx < lines.length && lines[targetIdx].trim() === '') {
+    lines[targetIdx] = `${bodyIndent}pass`;
+  } else {
+    lines.splice(targetIdx, 0, `${bodyIndent}pass`);
+  }
+  return lines.join('\n');
 }

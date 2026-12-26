@@ -273,6 +273,29 @@ export const storageService = {
     const project = projects[0];
     if (!session || !progress || !project) return null;
 
+    // One-time safe migration from legacy 5-step route (task-3/4/5) to 4-step route (task-3/4)
+    const isLegacyFiveStep =
+      progress.completedTasks.includes('task-5') ||
+      progress.currentTaskId === 'task-5' ||
+      Boolean(project.taskCode?.['task-5']);
+    if (isLegacyFiveStep) {
+      const remappedCompleted = Array.from(
+        new Set(
+          progress.completedTasks.map((id) =>
+            id === 'task-5' ? 'task-4' : id === 'task-4' ? 'task-3' : id
+          )
+        )
+      );
+      progress.completedTasks = remappedCompleted;
+      if (progress.currentTaskId === 'task-5') progress.currentTaskId = 'task-4';
+      else if (progress.currentTaskId === 'task-4') progress.currentTaskId = 'task-3';
+      if (project.taskCode) {
+        delete project.taskCode['task-5'];
+      }
+      await putRecord('progress', progress);
+      await putRecord('projects', project);
+    }
+
     return {
       profile,
       session,

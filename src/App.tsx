@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Volume2, VolumeX } from 'lucide-react';
 import {
   AssetRecord,
   AttemptRecord,
@@ -51,6 +52,12 @@ export default function App() {
   const saveTimerRef = useRef<number | null>(null);
   const headerLoginInputRef = useRef<HTMLInputElement | null>(null);
   const [loginToast, setLoginToast] = useState<{ ok: boolean; text: string } | null>(null);
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => soundEffects.isEnabled());
+
+  const handleToggleSound = () => {
+    const next = soundEffects.toggle();
+    setSoundEnabled(next);
+  };
 
   // Detect system prefers-reduced-motion
   useEffect(() => {
@@ -415,8 +422,8 @@ export default function App() {
     }
   };
 
-  const handleHintOpened = (taskId: string) => {
-    safeLogEvent('hint_opened', taskId);
+  const handleHintOpened = (taskId: string, level: 1 | 2 | 3 = 1) => {
+    safeLogEvent('hint_opened', taskId, { level });
   };
 
   const handleUpdateAsset = async (updated: AssetRecord) => {
@@ -673,7 +680,22 @@ export default function App() {
             )}
           </nav>
 
-          <div className="flex items-center shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              data-no-click-sound
+              aria-label={soundEnabled ? 'Выключить звук' : 'Включить звук'}
+              title={soundEnabled ? 'Звук включён (нажми, чтобы выключить)' : 'Звук выключен (нажми, чтобы включить)'}
+              className={`h-10 w-10 rounded-xl border flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                isHeroBackdrop
+                  ? 'bg-white/15 hover:bg-white/25 border-white/30 text-white'
+                  : 'bg-white hover:bg-[#E5EDF2] border-[#D5E0E8] text-[#26313B]'
+              }`}
+            >
+              {soundEnabled ? <Volume2 size={18} /> : <VolumeX size={18} className="opacity-75" />}
+            </button>
+
             {screen === 'mentor' ? (
               <button
                 onClick={() => setScreen(profile ? 'map' : 'landing')}
@@ -740,6 +762,8 @@ export default function App() {
         ) : screen === 'diagnostic' ? (
           <DiagnosticScreen
             progress={progress}
+            track={profile.track}
+            onSelectTrack={handleSelectTrack}
             onAnswer={handleDiagnosticAnswer}
             onComplete={handleDiagnosticComplete}
             onBack={() => setScreen('map')}

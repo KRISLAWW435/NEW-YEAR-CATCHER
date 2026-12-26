@@ -64,7 +64,7 @@ export const RoleChoiceScreen: React.FC<RoleChoiceScreenProps> = ({
             <ul className="space-y-2.5 text-[15.5px] text-[#2A3C49] mb-7">
               <li className="flex items-start gap-2.5">
                 <Check size={18} className="text-[#04898E] shrink-0 mt-0.5" />
-                <span>5 понятных шагов ядра игры (движение, ловля, очки, льдины, финал) + 3 PRO</span>
+                <span>4 понятных шага ядра игры (движение, падение, столкновения, финал) + 5 PRO</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <Check size={18} className="text-[#04898E] shrink-0 mt-0.5" />

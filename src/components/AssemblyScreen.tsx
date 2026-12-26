@@ -32,7 +32,7 @@ export const AssemblyScreen: React.FC<AssemblyScreenProps> = ({
   onFinish,
   onBackMap,
 }) => {
-  const engine = useMemo(() => new GameEngine(), []);
+  const engine = useMemo(() => new GameEngine(assets), []);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [snapshot, setSnapshot] = useState<GameEngineSnapshot | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
@@ -91,38 +91,38 @@ export const AssemblyScreen: React.FC<AssemblyScreenProps> = ({
       },
       {
         id: 'collision_works',
-        label: 'Поимка подарка даёт +1 и отклик',
+        label: 'Поимка подарка даёт +1 очко',
         passed: code.includes('overlaps') && code.includes('score'),
         fixTaskId: 'task-3',
-        fixLabel: 'Шаг 3 «Очки и звук»',
+        fixLabel: 'Шаг 3 «Столкновения»',
       },
       {
         id: 'hazard_present',
         label: 'Опасная льдина добавлена на сцену',
         passed: sprites.some((s) => s.role === 'hazard'),
-        fixTaskId: 'task-4',
-        fixLabel: 'Шаг 4 «Льдина и жизни»',
+        fixTaskId: 'task-3',
+        fixLabel: 'Шаг 3 «Столкновения»',
       },
       {
         id: 'lives_rule',
         label: 'Жизни отнимаются только от опасной льдины',
         passed: code.includes('hazard') && code.includes('lives') && code.includes('-='),
-        fixTaskId: 'task-4',
-        fixLabel: 'Шаг 4 «Льдина и жизни»',
+        fixTaskId: 'task-3',
+        fixLabel: 'Шаг 3 «Столкновения»',
       },
       {
         id: 'score_hud',
         label: 'Счёт и сердечки выводятся в HUD',
         passed: code.includes('set_hud') || (snapshot?.hudCalls ?? 0) > 0,
-        fixTaskId: 'task-5',
-        fixLabel: 'Шаг 5 «HUD и финал»',
+        fixTaskId: 'task-4',
+        fixLabel: 'Шаг 4 «Финал»',
       },
       {
         id: 'game_end',
-        label: 'Игра завершается при 0 жизней',
-        passed: code.includes('game.end'),
-        fixTaskId: 'task-5',
-        fixLabel: 'Шаг 5 «HUD и финал»',
+        label: 'Игра завершается при победе или 0 жизней',
+        passed: code.includes('game.end') || code.includes('game.win'),
+        fixTaskId: 'task-4',
+        fixLabel: 'Шаг 4 «Финал»',
       },
       {
         id: 'restart_ok',

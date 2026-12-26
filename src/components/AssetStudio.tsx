@@ -10,6 +10,7 @@ import {
   Play,
   RefreshCw,
   Ruler,
+  Sparkles,
   TriangleAlert,
   Upload,
 } from 'lucide-react';
@@ -36,6 +37,66 @@ interface AssetStudioProps {
 const ACCEPTED_MIME = ['image/png', 'image/webp', 'image/jpeg'];
 const MAX_BYTES = 8 * 1024 * 1024; // 8 MB raw input before client-side resize
 
+interface ReadyLibraryItem {
+  id: string;
+  slotId: AssetSlotId;
+  label: string;
+  fileName: string;
+  src: string;
+  removeWhiteBg: boolean;
+}
+
+const READY_ASSET_LIBRARY: ReadyLibraryItem[] = [
+  {
+    id: 'lib-bg-forest',
+    slotId: 'background',
+    label: 'Зимний лес',
+    fileName: 'winter_forest_bg.png',
+    src: '/src/assets/images/fallback_winter_bg_1798315143020.jpg',
+    removeWhiteBg: false,
+  },
+  {
+    id: 'lib-hero-snowman',
+    slotId: 'player',
+    label: 'Снеговик',
+    fileName: 'hero_snowman.png',
+    src: '/src/assets/images/fallback_hero_snowman_1798315143623.jpg',
+    removeWhiteBg: true,
+  },
+  {
+    id: 'lib-hero-penguin',
+    slotId: 'player',
+    label: 'Пингвин',
+    fileName: 'hero_penguin.png',
+    src: '/src/assets/images/fallback_hero_penguin_1798315144336.jpg',
+    removeWhiteBg: true,
+  },
+  {
+    id: 'lib-gift-box',
+    slotId: 'gift',
+    label: 'Коробка с бантом',
+    fileName: 'gift_box.png',
+    src: '/src/assets/images/fallback_gift_box_1798315146516.jpg',
+    removeWhiteBg: true,
+  },
+  {
+    id: 'lib-gift-bag',
+    slotId: 'gift',
+    label: 'Мешочек',
+    fileName: 'gift_bag.png',
+    src: '/src/assets/images/fallback_gift_bag_1798315144496.jpg',
+    removeWhiteBg: true,
+  },
+  {
+    id: 'lib-hazard-ice',
+    slotId: 'hazard',
+    label: 'Ледяная глыба',
+    fileName: 'hazard_icicle.png',
+    src: '/src/assets/images/fallback_ice_hazard_1798315144842.jpg',
+    removeWhiteBg: true,
+  },
+];
+
 export const AssetStudio: React.FC<AssetStudioProps> = ({
   assets,
   project,
@@ -55,7 +116,7 @@ export const AssetStudio: React.FC<AssetStudioProps> = ({
   const rawSourcesRef = useRef<Record<string, string>>({});
 
   // Live game preview engine inside Designer Studio
-  const engine = useMemo(() => new GameEngine(), []);
+  const engine = useMemo(() => new GameEngine(assets), []);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [snapshot, setSnapshot] = useState<GameEngineSnapshot | null>(null);
 
@@ -260,6 +321,82 @@ export const AssetStudio: React.FC<AssetStudioProps> = ({
       await exportAssetsZip(assets);
     } finally {
       setExportingZip(false);
+    }
+  };
+
+  const [applyingLibId, setApplyingLibId] = useState<string | null>(null);
+
+  const handleApplyLibraryAsset = async (item: ReadyLibraryItem) => {
+    const slotTpl = ASSET_TEMPLATES.find((t) => t.slotId === item.slotId);
+    if (!slotTpl) return;
+    setApplyingLibId(item.id);
+    try {
+      const normalized = await normalizeImageToTargetSize(
+        item.src,
+        slotTpl.targetWidth,
+        slotTpl.targetHeight,
+        slotTpl.fitMode,
+        1,
+        0,
+        item.removeWhiteBg
+      );
+      rawSourcesRef.current[item.slotId] = item.src;
+      const existing = assets.find((a) => a.slotId === item.slotId);
+      await onUpdateAsset({
+        id: existing?.id ?? `${item.slotId}_custom`,
+        participantId: existing?.participantId ?? 'local',
+        slotId: item.slotId,
+        name: slotTpl.title,
+        fileName: item.fileName,
+        mimeType: 'image/png',
+        dataUrl: normalized.dataUrl,
+        isCustom: true,
+        sizeBytes: normalized.sizeBytes,
+        width: normalized.width,
+        height: normalized.height,
+        scale: 1,
+        offsetY: 0,
+        status: 'in_use',
+        warnings: [],
+        updatedAt: new Date().toISOString(),
+      });
+      setActiveSlotId(item.slotId);
+      onMarkStageDone();
+      soundEffects.playFeedback('success');
+      setMessage({
+        kind: 'ok',
+        text: `Готовый PNG «${item.label}» подключён к слоту «${slotTpl.title}» (${slotTpl.targetWidth}×${slotTpl.targetHeight} px)!`,
+      });
+    } catch {
+      soundEffects.playFeedback('error');
+      setMessage({ kind: 'warn', text: 'Не удалось применить готовый файл.' });
+    } finally {
+      setApplyingLibId(null);
+    }
+  };
+
+  const handleDownloadLibraryPng = async (item: ReadyLibraryItem) => {
+    const slotTpl = ASSET_TEMPLATES.find((t) => t.slotId === item.slotId);
+    if (!slotTpl) return;
+    setApplyingLibId(`dl-${item.id}`);
+    try {
+      const normalized = await normalizeImageToTargetSize(
+        item.src,
+        slotTpl.targetWidth,
+        slotTpl.targetHeight,
+        slotTpl.fitMode,
+        1,
+        0,
+        item.removeWhiteBg
+      );
+      const a = document.createElement('a');
+      a.href = normalized.dataUrl;
+      a.download = item.fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } finally {
+      setApplyingLibId(null);
     }
   };
 
@@ -635,6 +772,92 @@ export const AssetStudio: React.FC<AssetStudioProps> = ({
           </div>
         </section>
       </div>
+
+      {/* Ready-made Fallback PNG Library (works offline without AI/Photoroom) */}
+      <section className="bg-white rounded-[22px] border border-[#D5E0E8] p-6 mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 className="text-[20px] font-bold text-[#1D2A35] inline-flex items-center gap-2">
+              <Sparkles size={19} className="text-[#04898E]" />
+              <span>Готовая библиотека PNG (резерв без ИИ)</span>
+            </h2>
+            <p className="text-[14.5px] text-[#566875]">
+              Если генерация или удаление фона недоступны — выбери готовый фон, героя, подарок или льдину в один клик. Белый фон у спрайтов удаляется автоматически.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5">
+          {READY_ASSET_LIBRARY.map((item) => {
+            const slotTpl = ASSET_TEMPLATES.find((t) => t.slotId === item.slotId)!;
+            const currentAsset = assets.find((a) => a.slotId === item.slotId);
+            const isSelected = currentAsset?.fileName === item.fileName && currentAsset?.isCustom;
+            const isBusy = applyingLibId === item.id;
+            const isDownloading = applyingLibId === `dl-${item.id}`;
+
+            return (
+              <div
+                key={item.id}
+                className={`p-3 rounded-2xl border flex flex-col justify-between gap-2.5 transition-colors ${
+                  isSelected
+                    ? 'border-[#25A177] bg-[#EFFAF5]'
+                    : item.slotId === activeSlotId
+                    ? 'border-[#04898E]/70 bg-[#F4FBFB]'
+                    : 'border-[#E5EDF2] bg-[#F8FBFD]'
+                }`}
+              >
+                <div>
+                  <div className="h-24 rounded-xl bg-white border border-[#E5EDF2] flex items-center justify-center p-2 mb-2 overflow-hidden">
+                    <img
+                      src={item.src}
+                      alt={item.label}
+                      referrerPolicy="no-referrer"
+                      className={
+                        slotTpl.fitMode === 'cover'
+                          ? 'w-full h-full object-cover rounded-lg'
+                          : 'max-h-full max-w-full object-contain'
+                      }
+                    />
+                  </div>
+                  <div className="text-[13.5px] font-bold text-[#1D2A35] truncate">{item.label}</div>
+                  <div className="text-[11.5px] text-[#566875] flex items-center justify-between gap-1">
+                    <span className="truncate">{slotTpl.title}</span>
+                    <span className="font-mono tabular-nums shrink-0">
+                      {slotTpl.targetWidth}×{slotTpl.targetHeight}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => handleApplyLibraryAsset(item)}
+                    className={`flex-1 h-8 px-2.5 rounded-lg text-[12.5px] font-bold inline-flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap transition-colors ${
+                      isSelected
+                        ? 'bg-[#DDF4ED] text-[#134734] border border-[#25A177]/45'
+                        : 'bg-[#04898E] hover:bg-[#03767A] text-white'
+                    }`}
+                  >
+                    {isSelected && <CheckCircle2 size={13} />}
+                    <span>{isBusy ? '…' : isSelected ? 'В игре' : 'Выбрать'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isDownloading}
+                    onClick={() => handleDownloadLibraryPng(item)}
+                    title={`Скачать ${item.fileName}`}
+                    aria-label={`Скачать ${item.fileName}`}
+                    className="h-8 w-8 rounded-lg bg-white hover:bg-[#E5F6F7] border border-[#CFE0E8] text-[#026468] inline-flex items-center justify-center cursor-pointer shrink-0"
+                  >
+                    <Download size={14} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Individual PNG Downloads for Figma Import */}
       <section className="bg-white rounded-[22px] border border-[#D5E0E8] p-6">

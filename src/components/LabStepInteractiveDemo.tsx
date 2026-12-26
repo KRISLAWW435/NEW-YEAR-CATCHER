@@ -134,14 +134,13 @@ export const LabStepInteractiveDemo: React.FC<LabStepInteractiveDemoProps> = ({ 
             onClick={() => {
               if (giftY + 45 > 155) {
                 setGiftY(-10);
-                setGiftX(Math.floor(40 + Math.random() * 520));
               } else {
                 setGiftY((y) => y + 45);
               }
             }}
             className="h-11 px-4 rounded-xl bg-[#04898E] hover:bg-[#03767A] text-white font-semibold text-[15px] cursor-pointer"
           >
-            {giftY + 45 > 155 ? 'Вернуть наверх (random.randint)' : 'Лететь вниз (gift.y += 45)'}
+            {giftY + 45 > 155 ? 'Вернуть наверх (gift.y = -40)' : 'Лететь вниз (gift.y += 45)'}
           </button>
         </div>
       </div>
@@ -149,20 +148,27 @@ export const LabStepInteractiveDemo: React.FC<LabStepInteractiveDemoProps> = ({ 
   }
 
   if (taskId === 'task-3') {
-    const overlaps = Math.abs(catchX - 310) <= 55;
+    const overlapsGift = Math.abs(catchX - 220) <= 55;
+    const overlapsHazard = Math.abs(catchX - 440) <= 55;
     return (
       <div className="space-y-3.5">
         <div className="relative h-24 rounded-2xl bg-gradient-to-b from-[#E5F4FA] to-[#F7FBFE] border border-[#CFE0E8] overflow-hidden px-4">
           <div className="pt-2 flex items-center justify-between text-[13.5px] font-bold">
-            <span className="text-[#026468]">Очки: {catchScore}</span>
-            <span className={overlaps ? 'text-[#167353]' : 'text-[#566875]'}>
-              {overlaps ? 'Поймал! +1' : 'Подведи героя к подарку'}
+            <span className="text-[#026468]">Очки: {catchScore} · Жизни: {livesCount}</span>
+            <span className={overlapsGift ? 'text-[#167353]' : overlapsHazard ? 'text-[#B83A3A]' : 'text-[#566875]'}>
+              {overlapsGift ? 'if подарок → +1' : overlapsHazard ? 'elif льдина → −1' : 'Подведи к подарку или льдине'}
             </span>
           </div>
           <img
             src={DEFAULT_IMAGES.gift}
             alt="Подарок"
-            style={{ left: '48%' }}
+            style={{ left: '34%' }}
+            className="absolute bottom-4 w-10 h-10 object-contain"
+          />
+          <img
+            src={DEFAULT_IMAGES.hazard}
+            alt="Льдина"
+            style={{ left: '68%' }}
             className="absolute bottom-4 w-10 h-10 object-contain"
           />
           <img
@@ -181,16 +187,18 @@ export const LabStepInteractiveDemo: React.FC<LabStepInteractiveDemoProps> = ({ 
             value={catchX}
             onChange={(e) => {
               const next = Number(e.target.value);
-              const wasOver = Math.abs(catchX - 310) <= 55;
-              const nowOver = Math.abs(next - 310) <= 55;
+              const wasGift = Math.abs(catchX - 220) <= 55;
+              const nowGift = Math.abs(next - 220) <= 55;
+              const wasHaz = Math.abs(catchX - 440) <= 55;
+              const nowHaz = Math.abs(next - 440) <= 55;
               setCatchX(next);
-              if (!wasOver && nowOver) setCatchScore((s) => s + 1);
+              if (!wasGift && nowGift) setCatchScore((s) => s + 1);
+              if (!wasHaz && nowHaz) setLivesCount((l) => Math.max(0, l - 1));
             }}
             className="flex-1 min-w-[180px] accent-[#04898E] cursor-pointer"
           />
-          <span className="inline-flex items-center gap-1.5 text-[14px] font-mono font-bold text-[#026468]">
-            <Volume2 size={16} />
-            {overlaps ? 'score += 1' : 'ждём касания'}
+          <span className="inline-flex items-center gap-1.5 text-[13.5px] font-mono font-bold text-[#026468]">
+            {overlapsGift ? 'score += 1' : overlapsHazard ? 'lives -= 1' : 'двигай героя'}
           </span>
         </div>
       </div>
@@ -198,67 +206,21 @@ export const LabStepInteractiveDemo: React.FC<LabStepInteractiveDemoProps> = ({ 
   }
 
   if (taskId === 'task-4') {
+    const won = catchScore >= 5;
+    const lost = hudLives <= 0;
     return (
       <div className="space-y-3.5">
-        <div
-          className={`p-4 rounded-2xl bg-white border border-[#CFE0E8] flex flex-wrap items-center justify-between gap-3 transition-transform ${
-            shaking ? 'translate-x-1' : ''
-          }`}
-        >
-          <div className="flex items-center gap-1.5">
-            {[0, 1, 2].map((i) => (
-              <Heart
-                key={i}
-                size={26}
-                className={i < livesCount ? 'fill-[#E05C5C] text-[#E05C5C]' : 'text-[#CBD7E0]'}
-              />
-            ))}
-          </div>
-          <span className="text-[15px] font-semibold text-[#1D2A35]">{hazardNote}</span>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setHazardNote('Подарок пролетел мимо — жизни целы!')}
-            className="h-11 px-4 rounded-xl bg-white border border-[#C6D5E0] hover:border-[#04898E] text-[#1D2A35] font-semibold text-[14.5px] inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <Gift size={16} />
-            <span>Пропустить подарок</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setLivesCount((l) => Math.max(0, l - 1));
-              setHazardNote('Задел льдину! lives -= 1 и game.shake()');
-              setShaking(true);
-              window.setTimeout(() => setShaking(false), 180);
-            }}
-            className="h-11 px-4 rounded-xl bg-[#FCEAEA] border border-[#E66C6C]/60 hover:bg-[#FADADA] text-[#8A2626] font-semibold text-[14.5px] cursor-pointer"
-          >
-            Задеть льдину (-= 1)
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setLivesCount(3);
-              setHazardNote('Снова 3 жизни!');
-            }}
-            className="h-11 px-3.5 rounded-xl bg-white border border-[#C6D5E0] text-[#4C5F6E] font-semibold text-[14px] cursor-pointer"
-          >
-            Сброс
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (taskId === 'task-5') {
-    return (
-      <div className="space-y-3.5">
-        <div className="p-4 rounded-2xl bg-[#1F2E3A] text-white flex items-center justify-between gap-4">
-          <span className="font-bold text-[16px]">Очки: 7</span>
-          {hudLives > 0 ? (
+        <div className="p-4 rounded-2xl bg-[#1F2E3A] text-white flex flex-wrap items-center justify-between gap-4">
+          <span className="font-bold text-[15.5px]">Очки: {catchScore} / 5</span>
+          {won ? (
+            <span className="px-3 py-1 rounded-lg bg-[#06B8BE] text-white font-bold text-[14px]">
+              Победа! Молодец!
+            </span>
+          ) : lost ? (
+            <span className="px-3 py-1 rounded-lg bg-[#E05C5C] text-white font-bold text-[14px]">
+              Игра окончена!
+            </span>
+          ) : (
             <div className="flex items-center gap-1">
               {[0, 1, 2].map((i) => (
                 <Heart
@@ -268,27 +230,75 @@ export const LabStepInteractiveDemo: React.FC<LabStepInteractiveDemoProps> = ({ 
                 />
               ))}
             </div>
-          ) : (
-            <span className="px-3 py-1 rounded-lg bg-[#E05C5C] text-white font-bold text-[14px]">
-              Игра окончена!
-            </span>
           )}
         </div>
 
         <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={() => setHudLives((l) => Math.max(0, l - 1))}
-            className="h-10 px-4 rounded-xl bg-[#04898E] hover:bg-[#03767A] text-white font-semibold text-[14.5px] cursor-pointer"
+            onClick={() => setCatchScore(5)}
+            className="h-10 px-4 rounded-xl bg-[#04898E] hover:bg-[#03767A] text-white font-semibold text-[14px] cursor-pointer"
           >
-            Убрать 1 жизнь (сейчас: {hudLives})
+            Набрать цель (score &gt;= target)
           </button>
           <button
             type="button"
-            onClick={() => setHudLives(3)}
-            className="h-10 px-4 rounded-xl bg-white border border-[#C6D5E0] text-[#1D2A35] font-semibold text-[14.5px] cursor-pointer"
+            onClick={() => {
+              setCatchScore(2);
+              setHudLives((l) => Math.max(0, l - 1));
+            }}
+            className="h-10 px-4 rounded-xl bg-[#FCEAEA] border border-[#E66C6C]/60 text-[#8A2626] font-semibold text-[14px] cursor-pointer"
           >
-            Вернуть 3 жизни
+            −1 жизнь (сейчас: {hudLives})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCatchScore(0);
+              setHudLives(3);
+            }}
+            className="h-10 px-4 rounded-xl bg-white border border-[#C6D5E0] text-[#1D2A35] font-semibold text-[14px] cursor-pointer"
+          >
+            Сброс
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (taskId === 'task-pro-effects') {
+    return (
+      <div className="space-y-3.5">
+        <div
+          className={`p-4 rounded-2xl bg-white border border-[#CFE0E8] flex flex-wrap items-center justify-between gap-3 transition-transform ${
+            shaking ? 'translate-x-1' : ''
+          }`}
+        >
+          <span className="inline-flex items-center gap-2 text-[15px] font-semibold text-[#1D2A35]">
+            <Volume2 size={18} className="text-[#04898E]" />
+            <span>{hazardNote}</span>
+          </span>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setHazardNote('Подарок: звон "catch" + всплывающий "+1"')}
+            className="h-10 px-4 rounded-xl bg-[#E9F6F7] border border-[#04898E]/40 text-[#026468] font-semibold text-[14px] inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Gift size={16} />
+            <span>Поймать подарок</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setHazardNote('Льдина: удар "hit" + "-1 жизнь"');
+              setShaking(true);
+              window.setTimeout(() => setShaking(false), 180);
+            }}
+            className="h-10 px-4 rounded-xl bg-[#FCEAEA] border border-[#E66C6C]/60 text-[#8A2626] font-semibold text-[14px] cursor-pointer"
+          >
+            Задеть льдину
           </button>
         </div>
       </div>

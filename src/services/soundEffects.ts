@@ -1,4 +1,4 @@
-export type SoundEffectKind = 'catch' | 'bonus' | 'hit' | 'end';
+export type SoundEffectKind = 'catch' | 'bonus' | 'hit' | 'end' | 'levelUp';
 export type FeedbackSoundKind = 'error' | 'success';
 
 const MUTE_KEY = 'nyc_sound_muted';
@@ -164,6 +164,15 @@ class SoundEffectsService {
       this.tone(ctx, 'triangle', 523, 494, now, 0.16, 0.08);
       this.tone(ctx, 'triangle', 392, 349, now + 0.15, 0.2, 0.08);
       this.tone(ctx, 'sine', 294, 247, now + 0.32, 0.32, 0.09);
+      return;
+    }
+
+    if (kind === 'levelUp') {
+      // Celebratory 4-note ascending level-up arpeggio
+      this.tone(ctx, 'triangle', 523, 523, now, 0.1, 0.09);
+      this.tone(ctx, 'triangle', 659, 659, now + 0.09, 0.1, 0.09);
+      this.tone(ctx, 'triangle', 784, 784, now + 0.18, 0.11, 0.1);
+      this.tone(ctx, 'sine', 1046, 1318, now + 0.27, 0.28, 0.11);
     }
   }
 

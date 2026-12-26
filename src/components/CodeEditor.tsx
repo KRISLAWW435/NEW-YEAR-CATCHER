@@ -9,8 +9,9 @@ import {
   Decoration,
   DecorationSet,
   WidgetType,
+  placeholder,
 } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from '@codemirror/commands';
 import { python } from '@codemirror/lang-python';
 import { HighlightStyle, indentUnit, syntaxHighlighting } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
@@ -18,12 +19,21 @@ import { tags } from '@lezer/highlight';
 export interface WriteSlotConfig {
   marker: string;
   prompt: string;
+  linePrompts?: string[];
   fallbackAfter?: string;
   defaultIndent?: string;
 }
 
+export interface SlotMarker {
+  marker: string;
+  label: string;
+  tone: 'teal' | 'mint' | 'coral';
+  done?: boolean;
+}
+
 const setErrorLineEffect = StateEffect.define<number | null>();
 const setWriteSlotEffect = StateEffect.define<WriteSlotConfig | null>();
+const setSlotMarkersEffect = StateEffect.define<SlotMarker[] | null>();
 const setGhostHintEffect = StateEffect.define<{
   text: string;
   marker: string;
@@ -72,6 +82,10 @@ interface WriteZoneInfo {
 
 const SECTION_STOP_PATTERNS = [
   '# Удерживаем',
+  '# Не даём',
+  '# Переносим',
+  '# Убираем',
+  '# Подсказка',
   '# Пропуск',
   '# Передай',
   'if player.x < 0',
@@ -352,28 +366,42 @@ function buildWriteSlotDecorations(state: EditorState): DecorationSet {
   }
 
   const ghostActive = state.field(ghostHintField).size > 0;
-  const cursorLineNo = state.doc.lineAt(state.selection.main.head).number;
-  const cursorInZone = cursorLineNo >= zone.startLineNo && cursorLineNo <= zone.endLineNo;
 
-  // Hide the inline prompt as soon as the student puts their cursor in the target zone
-  if (!cursorInZone && !ghostActive) {
-    const promptLine = state.doc.line(zone.promptLineNo);
-    const trimmed = promptLine.text.trim();
-    if (trimmed.length === 0) {
-      const pad = promptLine.text.length === 0 ? zone.indent : '';
-      ranges.push(
-        Decoration.widget({
-          widget: new WritePromptWidget(`${pad}▸ ${config.prompt}`, false),
-          side: 1,
-        }).range(promptLine.to)
-      );
-    } else if (trimmed.includes('= 200')) {
-      ranges.push(
-        Decoration.widget({
-          widget: new WritePromptWidget(`   ← ${config.prompt}`, true),
-          side: 1,
-        }).range(promptLine.to)
-      );
+  if (!ghostActive) {
+    const hasLinePrompts = Boolean(config.linePrompts && config.linePrompts.length > 0);
+    for (let ln = zone.startLineNo; ln <= zone.endLineNo; ln++) {
+      const offset = ln - zone.startLineNo;
+      const targetLine = state.doc.line(ln);
+      const trimmed = targetLine.text.trim();
+      const customPrompt = config.linePrompts?.[offset];
+
+      if (trimmed.length === 0) {
+        const promptToShow =
+          customPrompt ?? (ln === zone.promptLineNo && !hasLinePrompts ? config.prompt : null);
+        if (promptToShow) {
+          let visualIndent = zone.indent;
+          if (offset > 0) {
+            const prevTrim = state.doc.line(ln - 1).text.trim();
+            if (prevTrim.endsWith(':')) {
+              visualIndent = `${zone.indent}    `;
+            }
+          }
+          const pad = targetLine.text.length === 0 ? visualIndent : '';
+          ranges.push(
+            Decoration.widget({
+              widget: new WritePromptWidget(`${pad}▸ ${promptToShow}`, false),
+              side: 1,
+            }).range(targetLine.to)
+          );
+        }
+      } else if (/=\s*(?:200|300)\b/.test(trimmed) && (ln === zone.promptLineNo || hasLinePrompts)) {
+        ranges.push(
+          Decoration.widget({
+            widget: new WritePromptWidget(`   ← ${customPrompt || config.prompt}`, true),
+            side: 1,
+          }).range(targetLine.to)
+        );
+      }
     }
   }
 
@@ -386,6 +414,88 @@ const writeSlotDecorationsField = StateField.define<DecorationSet>({
   },
   update(_decos, tr) {
     return buildWriteSlotDecorations(tr.state);
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
+
+class SlotBadgeWidget extends WidgetType {
+  constructor(
+    readonly label: string,
+    readonly tone: 'teal' | 'mint' | 'coral',
+    readonly done: boolean
+  ) {
+    super();
+  }
+
+  eq(other: SlotBadgeWidget) {
+    return this.label === other.label && this.tone === other.tone && this.done === other.done;
+  }
+
+  toDOM() {
+    const span = document.createElement('span');
+    span.className = `cm-nyc-slot-badge cm-nyc-slot-badge-${this.tone}${this.done ? ' cm-nyc-slot-badge-done' : ''}`;
+    span.textContent = this.done ? `✓ ${this.label}` : this.label;
+    span.setAttribute('aria-hidden', 'true');
+    return span;
+  }
+
+  ignoreEvent() {
+    return true;
+  }
+}
+
+const slotMarkersConfigField = StateField.define<SlotMarker[] | null>({
+  create() {
+    return null;
+  },
+  update(val, tr) {
+    for (const e of tr.effects) {
+      if (e.is(setSlotMarkersEffect)) return e.value;
+    }
+    return val;
+  },
+});
+
+function buildSlotMarkerDecorations(state: EditorState): DecorationSet {
+  const markers = state.field(slotMarkersConfigField);
+  if (!markers || markers.length === 0) return Decoration.none;
+
+  const ranges: Range<Decoration>[] = [];
+  for (let ln = 1; ln <= state.doc.lines; ln++) {
+    const line = state.doc.line(ln);
+    const hit = markers.find((m) => line.text.includes(m.marker));
+    if (!hit) continue;
+
+    // Highlight the comment line and attach the badge right beside it
+    const lineCls = `cm-nyc-slot-line cm-nyc-slot-line-${hit.tone}`;
+    ranges.push(Decoration.line({ class: lineCls }).range(line.from));
+    ranges.push(
+      Decoration.widget({
+        widget: new SlotBadgeWidget(hit.label, hit.tone, Boolean(hit.done)),
+        side: 1,
+      }).range(line.to)
+    );
+
+    // Also lightly tint the immediately following line where the student types code
+    if (ln + 1 <= state.doc.lines) {
+      const nextLine = state.doc.line(ln + 1);
+      const nextTrim = nextLine.text.trim();
+      const nextIsAnotherSlot = markers.some((m) => nextLine.text.includes(m.marker));
+      if (!nextIsAnotherSlot && !nextTrim.startsWith('#')) {
+        ranges.push(Decoration.line({ class: `cm-nyc-slot-target cm-nyc-slot-target-${hit.tone}` }).range(nextLine.from));
+      }
+    }
+  }
+
+  return Decoration.set(ranges, true);
+}
+
+const slotMarkersDecorationsField = StateField.define<DecorationSet>({
+  create(state) {
+    return buildSlotMarkerDecorations(state);
+  },
+  update(_decos, tr) {
+    return buildSlotMarkerDecorations(tr.state);
   },
   provide: (f) => EditorView.decorations.from(f),
 });
@@ -442,12 +552,13 @@ const winterTheme = EditorView.theme({
     fontWeight: '600',
   },
   '.cm-nyc-write-zone': {
-    backgroundColor: 'rgba(6, 184, 190, 0.10)',
-    borderLeft: '3px solid #04898E',
-    paddingLeft: '6px !important',
+    backgroundColor: 'rgba(6, 184, 190, 0.11)',
+    boxShadow: 'inset 0 0 0 1px rgba(4, 137, 142, 0.12)',
+    paddingLeft: '9px !important',
   },
   '.cm-nyc-write-zone-first': {
-    borderTopLeftRadius: '4px',
+    borderTopLeftRadius: '6px',
+    borderTopRightRadius: '6px',
   },
   '.cm-nyc-write-prompt': {
     color: '#027377',
@@ -485,6 +596,66 @@ const winterTheme = EditorView.theme({
     marginLeft: '1px',
     animation: 'ghost-caret-blink 0.8s steps(2, start) infinite',
   },
+  '.cm-nyc-slot-line': {
+    borderRadius: '4px 4px 0 0',
+  },
+  '.cm-nyc-slot-line-teal': {
+    backgroundColor: 'rgba(4, 137, 142, 0.09)',
+  },
+  '.cm-nyc-slot-line-mint': {
+    backgroundColor: 'rgba(20, 138, 98, 0.09)',
+  },
+  '.cm-nyc-slot-line-coral': {
+    backgroundColor: 'rgba(184, 58, 58, 0.08)',
+  },
+  '.cm-nyc-slot-target': {
+    borderRadius: '0 0 4px 4px',
+  },
+  '.cm-nyc-slot-target-teal': {
+    backgroundColor: 'rgba(4, 137, 142, 0.05)',
+    boxShadow: 'inset 3px 0 0 rgba(4, 137, 142, 0.45)',
+  },
+  '.cm-nyc-slot-target-mint': {
+    backgroundColor: 'rgba(20, 138, 98, 0.05)',
+    boxShadow: 'inset 3px 0 0 rgba(20, 138, 98, 0.45)',
+  },
+  '.cm-nyc-slot-target-coral': {
+    backgroundColor: 'rgba(184, 58, 58, 0.05)',
+    boxShadow: 'inset 3px 0 0 rgba(184, 58, 58, 0.45)',
+  },
+  '.cm-nyc-slot-badge': {
+    display: 'inline-block',
+    marginLeft: '10px',
+    padding: '0px 6px',
+    borderRadius: '5px',
+    fontFamily: 'system-ui, -apple-system, sans-serif',
+    fontSize: '11px',
+    fontWeight: '700',
+    lineHeight: '1.55',
+    verticalAlign: 'middle',
+    pointerEvents: 'none',
+    userSelect: 'none',
+  },
+  '.cm-nyc-slot-badge-teal': {
+    backgroundColor: '#E0F5F6',
+    color: '#026468',
+    border: '1px solid #B2DCE0',
+  },
+  '.cm-nyc-slot-badge-mint': {
+    backgroundColor: '#E2F5EE',
+    color: '#146548',
+    border: '1px solid #B9E0D2',
+  },
+  '.cm-nyc-slot-badge-coral': {
+    backgroundColor: '#FDECEC',
+    color: '#8A2626',
+    border: '1px solid #EBCACA',
+  },
+  '.cm-nyc-slot-badge-done': {
+    backgroundColor: '#D5F2E6',
+    color: '#0E5C40',
+    border: '1px solid #76C9AA',
+  },
   '.cm-cursor': {
     borderLeftColor: '#04898E',
     borderLeftWidth: '2px',
@@ -506,6 +677,8 @@ interface CodeEditorProps {
   ghostTargetMarker?: string;
   ghostIdleMs?: number;
   writeSlot?: WriteSlotConfig | null;
+  slotMarkers?: SlotMarker[] | null;
+  placeholderText?: string;
 }
 
 export const CodeEditor: React.FC<CodeEditorProps> = ({
@@ -520,11 +693,14 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
   ghostTargetMarker = '# ТВОЙ ШАГ',
   ghostIdleMs = 10000,
   writeSlot = null,
+  slotMarkers = null,
+  placeholderText,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
   const readOnlyComp = useRef(new Compartment());
+  const placeholderComp = useRef(new Compartment());
   const ghostHintRef = useRef<string | null>(ghostHint);
   const ghostMarkerRef = useRef<string>(ghostTargetMarker);
   const ghostIdleMsRef = useRef<number>(ghostIdleMs);
@@ -585,11 +761,69 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
         syntaxHighlighting(winterHighlight),
         winterTheme,
         writeSlotConfigField,
+        slotMarkersConfigField,
         errorLineField,
         ghostHintField,
         writeSlotDecorationsField,
+        slotMarkersDecorationsField,
         readOnlyComp.current.of(EditorState.readOnly.of(readOnly)),
-        keymap.of([indentWithTab, ...defaultKeymap, ...historyKeymap]),
+        placeholderComp.current.of(placeholderText ? placeholder(placeholderText) : []),
+        keymap.of([
+          {
+            key: 'Enter',
+            run: (view) => {
+              const { from, to } = view.state.selection.main;
+              if (from !== to) return false;
+              const line = view.state.doc.lineAt(from);
+              const beforeCursor = line.text.slice(0, from - line.from);
+              const baseIndent = line.text.match(/^ */)?.[0] ?? '';
+
+              // Strip trailing # comment outside quotes to detect Python block headers ending with ':'
+              let inSingle = false;
+              let inDouble = false;
+              let codeBefore = beforeCursor;
+              for (let i = 0; i < beforeCursor.length; i++) {
+                const ch = beforeCursor[i];
+                if (ch === "'" && !inDouble) inSingle = !inSingle;
+                else if (ch === '"' && !inSingle) inDouble = !inDouble;
+                else if (ch === '#' && !inSingle && !inDouble) {
+                  codeBefore = beforeCursor.slice(0, i);
+                  break;
+                }
+              }
+
+              const needsExtraIndent = codeBefore.trimEnd().endsWith(':');
+              const nextIndent = needsExtraIndent ? `${baseIndent}    ` : baseIndent;
+              if (!needsExtraIndent && nextIndent.length === 0) return false;
+
+              const insert = `\n${nextIndent}`;
+              view.dispatch({
+                changes: { from, to, insert },
+                selection: { anchor: from + insert.length },
+                scrollIntoView: true,
+              });
+              return true;
+            },
+          },
+          {
+            key: 'Tab',
+            preventDefault: true,
+            run: (view) => {
+              const { from, to } = view.state.selection.main;
+              if (from === to) {
+                view.dispatch({
+                  changes: { from, to, insert: '    ' },
+                  selection: { anchor: from + 4 },
+                });
+                return true;
+              }
+              return indentMore(view);
+            },
+            shift: indentLess,
+          },
+          ...defaultKeymap,
+          ...historyKeymap,
+        ]),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             onChangeRef.current(update.state.doc.toString());
@@ -607,6 +841,9 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     });
     if (writeSlot) {
       view.dispatch({ effects: setWriteSlotEffect.of(writeSlot) });
+    }
+    if (slotMarkers && slotMarkers.length > 0) {
+      view.dispatch({ effects: setSlotMarkersEffect.of(slotMarkers) });
     }
     viewRef.current = view;
     scheduleGhostHint(view);
@@ -644,6 +881,15 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     });
   }, [writeSlot]);
 
+  // Sync slotMarkers config
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: setSlotMarkersEffect.of(slotMarkers ?? null),
+    });
+  }, [slotMarkers]);
+
   // Reset / hide ghost timer when ghostHint prop changes (e.g. task changed or completed)
   useEffect(() => {
     const view = viewRef.current;
@@ -671,6 +917,17 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
       effects: readOnlyComp.current.reconfigure(EditorState.readOnly.of(readOnly)),
     });
   }, [readOnly]);
+
+  // Sync placeholderText
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: placeholderComp.current.reconfigure(
+        placeholderText ? placeholder(placeholderText) : []
+      ),
+    });
+  }, [placeholderText]);
 
   return (
     <div

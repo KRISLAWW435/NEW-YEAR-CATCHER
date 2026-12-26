@@ -79,6 +79,7 @@ export interface DiagnosticAnswer {
   correct: boolean;
   attempts: number;
   hintUsed: boolean;
+  fastTracked?: boolean;
   answeredAt: string;
   topic: string;
 }
@@ -200,13 +201,17 @@ export interface DiagnosticTaskDef {
   title: string;
   topic: string;
   kind: 'choice' | 'code';
-  demoKind?: 'print' | 'variable' | 'plusminus' | 'if_colon' | 'indent_code';
+  demoKind?: 'print' | 'variable' | 'plusminus' | 'if_colon' | 'indent_code' | 'design_png' | 'design_layers';
+  compactSingleScreen?: boolean;
+  roleScope?: 'all' | 'design';
   lesson?: string;
+  designerLesson?: string;
   analogy?: string;
   keyRule?: string;
   keyCode?: string;
   keyCodeAnnotatedLines?: AnnotatedCodeLine[];
   keyCodeTranslation?: string;
+  designerTranslation?: string;
   keyCodeParts?: { token: string; meaning: string }[];
   code: string;
   question: string;
@@ -225,6 +230,7 @@ export interface DiagnosticTaskDef {
 export interface CommandPart {
   token: string;
   meaning: string;
+  example?: string;
 }
 
 export interface CodeBreakdownItem {
@@ -236,8 +242,16 @@ export interface CodeBreakdownItem {
 export interface LabWriteStep {
   id: string;
   text: string;
+  scaffoldText?: string;
+  scratchText?: string;
+  precompletedInScaffold?: boolean;
   codeSnippet?: string;
   check: (code: string, verified: boolean) => boolean;
+}
+
+export interface LabWhyStickerItem {
+  label: string;
+  tone?: 'neutral' | 'teal' | 'mint' | 'coral' | 'amber';
 }
 
 export interface LabTaskDef {
@@ -247,28 +261,59 @@ export interface LabTaskDef {
   shortTitle: string;
   durationLabel: string;
   isOptional: boolean;
+  defaultMode?: 'scaffold' | 'scratch';
+  isNewConcept?: boolean;
+  newConceptBadge?: string;
+  newConceptTabLabel?: string;
+  newConceptAccordionTitle?: string;
+  newConceptSubHint?: string;
+  newConceptRuleNote?: string;
   goal: string;
   why: string;
+  whySticker?: {
+    title: string;
+    items: LabWhyStickerItem[];
+  };
   visualDiagram: 'player' | 'move' | 'gift' | 'fall' | 'respawn' | 'overlap' | 'hud' | 'lives' | 'end' | 'multi' | 'hazard' | 'bonus' | 'speed';
   commandBreakdown: CommandPart[];
   explainIntro?: string;
   rememberRule?: string;
   rememberCode?: string;
   rememberAnnotatedLines?: AnnotatedCodeLine[];
-  rememberDetails?: { token: string; text: string }[];
+  rememberDetails?: { token: string; text: string; example?: string }[];
   rememberTranslation?: string;
   needSteps?: string[];
   codeBreakdown?: CodeBreakdownItem[];
   whyWrittenThisWay?: string[];
   hintIdea: string;
+  hintFirstLine?: string;
   hintTemplate: string;
   hint: string;
   letWriteCodeIntro?: string;
   whereToWrite?: string;
+  whereToWriteScratch?: string;
   writeSlotPrompt?: string;
+  writeSlotLinePrompts?: string[];
   writeSlotFallbackAfter?: string;
   writeSteps?: LabWriteStep[];
   ghostHint?: string;
+  testMission?: {
+    playCta: string;
+    title: string;
+    checkKind:
+      | 'edge_to_edge'
+      | 'gift_positions'
+      | 'gift_fall'
+      | 'score_gain'
+      | 'collision_both'
+      | 'effects_both'
+      | 'hazard_or_play'
+      | 'hud_alive'
+      | 'bonus_score'
+      | 'combo_play'
+      | 'multi_gift';
+    speedExperimentHint?: boolean;
+  };
   checkDescription: string;
   starterCode: string;
   solutionCode: string;
@@ -286,6 +331,14 @@ export interface LabValidationContext {
   endCalled: boolean;
   keysChecked: string[];
   randomUsed: boolean;
+  giftRespawnXs?: number[];
+  giftDidReset?: boolean;
+  giftOverlapEffects?: {
+    sampled: boolean;
+    scoreGrew: boolean;
+    popupShown: boolean;
+    catchSoundPlayed: boolean;
+  };
   errorCount: number;
   errorMessage?: string;
 }
@@ -330,6 +383,8 @@ export interface FriendlyPythonError {
   friendlyMessage: string;
   tip: string;
   line?: number;
+  headerLine?: number;
+  isEmptyBlock?: boolean;
   rawMessage: string;
 }
 

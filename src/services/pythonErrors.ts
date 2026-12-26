@@ -19,23 +19,59 @@ export function translatePythonError(raw: unknown, fallbackLine?: number): Frien
   const lastLine = lines[lines.length - 1] ?? rawStr;
 
   if (/IndentationError/i.test(rawStr) || /unexpected indent|expected an indented block/i.test(rawStr)) {
+    const isEmptyBlock = /expected an indented block/i.test(rawStr);
+    const headerMatch =
+      rawStr.match(/after\s+['"]?[\w]+['"]?\s+statement\s+on\s+line\s*(\d+)/i) ||
+      rawStr.match(/expected an indented block after line\s*(\d+)/i);
+    const headerLine = headerMatch ? parseInt(headerMatch[1], 10) : undefined;
+    const resolvedLine = isEmptyBlock && headerLine ? headerLine + 1 : line;
+
     return {
       type: 'IndentationError',
-      title: 'Ошибка отступа',
-      friendlyMessage: 'В Python отступы (4 пробела) показывают, какие строки находятся внутри условия if или функции def.',
-      tip: 'Проверь пробелы в начале подсвеченной строки — после двоеточия «:» следующая строка всегда сдвигается вправо.',
+      title: isEmptyBlock ? 'Нужен отступ после «:»' : 'Ошибка отступа',
+      friendlyMessage: isEmptyBlock
+        ? headerLine
+          ? `После твоей строки ${headerLine} с «:» Python ждёт команду с отступом. Добавь строку ${headerLine + 1} с отступом в 4 пробела (вспомни тему «Отступ» из разминки).`
+          : 'После двоеточия «:» Python ждёт команду с отступом в 4 пробела — блок не может быть пустым (вспомни тему «Отступ» из разминки).'
+        : 'В Python отступы (4 пробела) показывают, какие строки находятся внутри условия if или функции def (вспомни тему «Отступ» из разминки).',
+      tip: isEmptyBlock
+        ? 'Нажми клавишу Tab (или поставь 4 пробела) на строке ниже «:» — или воспользуйся быстрой кнопкой ниже.'
+        : 'Нажми клавишу Tab (или поставь 4 пробела) в начале строки после двоеточия «:».',
+      line: resolvedLine,
+      headerLine,
+      isEmptyBlock,
+      rawMessage: lastLine,
+    };
+  }
+
+  if (/[«»“”„‘’]/.test(rawStr)) {
+    return {
+      type: 'SyntaxError',
+      title: 'Кавычки должны быть прямыми',
+      friendlyMessage: 'Кавычки должны быть прямыми: " или \' — вот такие (не ёлочки «»).',
+      tip: 'Напиши обычные прямые кавычки: print("Ура!") или print(\'Ура!\').',
       line,
       rawMessage: lastLine,
     };
   }
 
   if (/SyntaxError/i.test(rawStr)) {
+    if (/Missing parentheses in call to 'print'/i.test(rawStr)) {
+      return {
+        type: 'SyntaxError',
+        title: 'Забыты скобки у print',
+        friendlyMessage: 'После print обязательно нужны круглые скобки: print("Ура!").',
+        tip: 'Поставь открывающую ( после print и закрывающую ) в конце.',
+        line,
+        rawMessage: lastLine,
+      };
+    }
     if (/expected ':'/i.test(rawStr) || /двоеточи/i.test(rawStr)) {
       return {
         type: 'SyntaxError',
         title: 'Не хватает двоеточия',
         friendlyMessage: 'Похоже, в конце строки с if, for или def не хватает двоеточия «:».',
-        tip: 'Например: if game.overlaps(player, gift):',
+        tip: 'Например: if lives <= 0:',
         line,
         rawMessage: lastLine,
       };
@@ -45,7 +81,7 @@ export function translatePythonError(raw: unknown, fallbackLine?: number): Frien
         type: 'SyntaxError',
         title: 'Не закрыта скобка или кавычка',
         friendlyMessage: 'Где-то открыта круглая скобка ( или кавычка ", но не закрыта до конца строки.',
-        tip: 'Посчитай пары скобок () и кавычек "" в этой строке.',
+        tip: 'Посчитай пары скобок () и кавычек "" (или \'\') в этой строке.',
         line,
         rawMessage: lastLine,
       };
@@ -54,7 +90,7 @@ export function translatePythonError(raw: unknown, fallbackLine?: number): Frien
       type: 'SyntaxError',
       title: 'Синтаксическая ошибка',
       friendlyMessage: 'Python не смог прочитать команду — проверь знаки, двоеточие, скобки и кавычки.',
-      tip: 'Сравни строку с подсказкой слева — часто дело в одном лишнем или пропущенном символе.',
+      tip: 'Проверь: прямые кавычки " или \', круглые скобки () и отсутствие лишних символов.',
       line,
       rawMessage: lastLine,
     };
@@ -63,6 +99,26 @@ export function translatePythonError(raw: unknown, fallbackLine?: number): Frien
   if (/NameError/i.test(rawStr)) {
     const varMatch = rawStr.match(/name '([^']+)' is not defined/i);
     const varName = varMatch ? varMatch[1] : '';
+    if (varName === 'Print') {
+      return {
+        type: 'NameError',
+        title: 'Команда Print с большой буквы',
+        friendlyMessage: 'Команда Print написана с заглавной буквы — в Python команда пишется со строчной: print("Ура!").',
+        tip: 'Замени Print на маленькое print.',
+        line,
+        rawMessage: lastLine,
+      };
+    }
+    if (varName === 'If') {
+      return {
+        type: 'NameError',
+        title: 'Слово If с большой буквы',
+        friendlyMessage: 'Слово If написано с заглавной буквы — в Python условие пишется со строчной: if.',
+        tip: 'Замени If на маленькое if.',
+        line,
+        rawMessage: lastLine,
+      };
+    }
     return {
       type: 'NameError',
       title: varName ? `Неизвестное имя «${varName}»` : 'Неизвестное имя переменной',

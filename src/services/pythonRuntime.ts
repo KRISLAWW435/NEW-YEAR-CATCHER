@@ -189,6 +189,7 @@ export class PythonRuntime {
           is_invulnerable: () => engine.isInvulnerable(),
           show_message: (msg: string) => engine.showMessage(String(msg)),
           end: (msg?: string) => engine.endGame(msg ? String(msg) : 'Игра окончена!'),
+          win: (msg?: string) => engine.winGame(msg ? String(msg) : 'Победа! Молодец!'),
         };
 
         try {
@@ -231,6 +232,8 @@ class _GameProxy:
         _nyc_bridge.show_message(str(text))
     def end(self, text="Игра окончена!"):
         _nyc_bridge.end(str(text))
+    def win(self, text="Победа! Молодец!"):
+        _nyc_bridge.win(str(text))
 _wg.game = _GameProxy()
 sys.modules["winter_game"] = _wg
 if "update" in globals():
@@ -242,8 +245,35 @@ if "update" in globals():
         const pyUpdate = this.pyodide.globals.get('update') as ((dt: number) => void) | undefined;
         const hasUpdate = typeof pyUpdate === 'function';
         if (hasUpdate) {
+          engine.setOnForceZeroLives(() => {
+            try {
+              this.pyodide?.globals.set('lives', 0);
+            } catch {
+              // ignore
+            }
+          });
+          engine.setOnForceScoreTarget(() => {
+            try {
+              const t = this.pyodide?.globals.get('target');
+              const goal = typeof t === 'number' && !Number.isNaN(t) ? t : 50;
+              this.pyodide?.globals.set('score', goal);
+              engine.syncScoreLives(goal, undefined);
+            } catch {
+              // ignore
+            }
+          });
           engine.startLoop((dt) => {
             pyUpdate(dt);
+            try {
+              const pyScore = this.pyodide?.globals.get('score');
+              const pyLives = this.pyodide?.globals.get('lives');
+              engine.syncScoreLives(
+                typeof pyScore === 'number' ? pyScore : undefined,
+                typeof pyLives === 'number' ? pyLives : undefined
+              );
+            } catch {
+              // ignore
+            }
           });
         } else {
           engine.render();
@@ -272,12 +302,102 @@ if "update" in globals():
   }
 
   /**
+   * Simulates multiple gift drops below the bottom of the screen to verify
+   * that gift.y resets back above y=0 and gift.x spawns in varying positions.
+   */
+  probeGiftRespawns(
+    code: string,
+    count = 16
+  ): { sampled: boolean; respawnXs: number[]; didReset: boolean } {
+    try {
+      const probeEngine = new GameEngine();
+      probeEngine.setSilent(true);
+      const respawnXs: number[] = [];
+      let didReset = true;
+      let sampled = false;
+
+      const res = this.runLocalPython(code, probeEngine, false, (stepFn) => {
+        const gifts = probeEngine.getSpritesByRole('gift');
+        if (gifts.length === 0) return;
+        sampled = true;
+        for (let i = 0; i < count; i++) {
+          probeEngine.setSpritesY('gift', probeEngine.height + 12);
+          stepFn(0.016);
+          const g = probeEngine.getSpritesByRole('gift')[0];
+          if (!g) break;
+          if (g.y > 0) {
+            didReset = false;
+          }
+          respawnXs.push(Math.round(g.x));
+        }
+      });
+
+      if (!res.ok) {
+        return { sampled: false, respawnXs: [], didReset: true };
+      }
+      return { sampled, respawnXs, didReset };
+    } catch {
+      return { sampled: false, respawnXs: [], didReset: true };
+    }
+  }
+
+  /**
+   * Simulates overlapping player and gift twice in a silent headless engine
+   * to verify score growth, popup feedback, and catch sound independently.
+   */
+  probeGiftOverlapEffects(code: string): {
+    sampled: boolean;
+    scoreGrew: boolean;
+    popupShown: boolean;
+    catchSoundPlayed: boolean;
+  } {
+    try {
+      const probeEngine = new GameEngine();
+      probeEngine.setSilent(true);
+      let sampled = false;
+      let scoreGrew = false;
+      let popupShown = false;
+      let catchSoundPlayed = false;
+
+      const res = this.runLocalPython(code, probeEngine, false, (stepFn) => {
+        if (!probeEngine.alignSpritesForOverlap('player', 'gift')) return;
+        sampled = true;
+        // Move hazard safely out of the way so hazard overlap doesn't interfere
+        probeEngine.setSpritesY('hazard', -500);
+        const startScore = probeEngine.getSnapshot().score;
+        stepFn(0.016);
+        const afterFirst = probeEngine.getSnapshot();
+        probeEngine.alignSpritesForOverlap('player', 'gift');
+        probeEngine.setSpritesY('hazard', -500);
+        stepFn(0.016);
+        const afterSecond = probeEngine.getSnapshot();
+
+        scoreGrew = afterFirst.score > startScore && afterSecond.score > afterFirst.score;
+        popupShown = afterSecond.popupCalls > 0;
+        catchSoundPlayed = probeEngine.getSoundsPlayed().includes('catch');
+      });
+
+      if (!res.ok) {
+        return { sampled: false, scoreGrew: false, popupShown: false, catchSoundPlayed: false };
+      }
+      return { sampled, scoreGrew, popupShown, catchSoundPlayed };
+    } catch {
+      return { sampled: false, scoreGrew: false, popupShown: false, catchSoundPlayed: false };
+    }
+  }
+
+  /**
    * Reliable built-in Python-subset interpreter tailored for NEW YEAR CATCHER curriculum.
    * Supports variables, arithmetic (+=, -=, *=, /=), lists, if/elif/else, for-in loops,
    * def update(dt), global, print(), random.randint(), winter_game.game API, and real
    * SyntaxError / IndentationError / NameError detection with exact line numbers.
    */
-  private runLocalPython(code: string, engine: GameEngine, startLoop: boolean): RunResult {
+  private runLocalPython(
+    code: string,
+    engine: GameEngine,
+    startLoop: boolean,
+    onUpdateReady?: (stepFn: (dt: number) => void) => void
+  ): RunResult {
     const stdout: string[] = [];
     const randomUsed = code.includes('random');
 
@@ -483,6 +603,7 @@ if "update" in globals():
       is_invulnerable: () => engine.isInvulnerable(),
       show_message: (msg: string) => engine.showMessage(String(msg)),
       end: (msg?: string) => engine.endGame(msg ? String(msg) : 'Игра окончена!'),
+      win: (msg?: string) => engine.winGame(msg ? String(msg) : 'Победа! Молодец!'),
     };
 
     const randomProxy = {
@@ -667,13 +788,33 @@ if "update" in globals():
       const updateDef = funcs.get('update');
       const hasUpdate = Boolean(updateDef);
 
+      const stepFn = (dt: number) => {
+        stepGuard = 0;
+        const fnLocals: Record<string, unknown> = { dt };
+        const fnGlobals = new Set<string>();
+        execStmts(updateDef!.body, fnLocals, false, fnGlobals);
+        engine.syncScoreLives(
+          typeof globalScope.score === 'number' ? globalScope.score : undefined,
+          typeof globalScope.lives === 'number' ? globalScope.lives : undefined
+        );
+      };
+
+      if (updateDef && onUpdateReady) {
+        onUpdateReady(stepFn);
+      }
+
       if (startLoop && updateDef) {
-        engine.startLoop((dt) => {
-          stepGuard = 0;
-          const fnLocals: Record<string, unknown> = { dt };
-          const fnGlobals = new Set<string>();
-          execStmts(updateDef.body, fnLocals, false, fnGlobals);
+        engine.setOnForceZeroLives(() => {
+          globalScope.lives = 0;
         });
+        engine.setOnForceScoreTarget(() => {
+          const goal = typeof globalScope.target === 'number' && !Number.isNaN(globalScope.target)
+            ? globalScope.target
+            : 50;
+          globalScope.score = goal;
+          engine.syncScoreLives(goal, undefined);
+        });
+        engine.startLoop(stepFn);
       } else if (startLoop) {
         engine.render();
       }

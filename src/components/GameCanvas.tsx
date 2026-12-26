@@ -9,6 +9,7 @@ interface GameCanvasProps {
   snapshot: GameEngineSnapshot | null;
   onRestart: () => void;
   showControlsHint?: boolean;
+  missionOverlay?: React.ReactNode;
 }
 
 export const GameCanvas: React.FC<GameCanvasProps> = ({
@@ -17,6 +18,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
   snapshot,
   onRestart,
   showControlsHint = true,
+  missionOverlay,
 }) => {
   const [soundOn, setSoundOn] = useState<boolean>(() => soundEffects.isEnabled());
 
@@ -67,6 +69,7 @@ export const GameCanvas: React.FC<GameCanvasProps> = ({
           className="w-full h-full block"
           aria-label="Игровое поле NEW YEAR CATCHER"
         />
+        {missionOverlay}
       </div>
 
       {/* Controls bar */}

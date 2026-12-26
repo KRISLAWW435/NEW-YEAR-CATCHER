@@ -49,6 +49,33 @@ function median(values: number[]): number {
   return sorted.length % 2 !== 0 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
 }
 
+interface TaskHintSummary {
+  taskId: string;
+  index: number;
+  shortTitle: string;
+  maxLevel: 1 | 2 | 3;
+}
+
+function summarizeHintLevels(events: LearningEvent[]): TaskHintSummary[] {
+  const byTask = new Map<string, 1 | 2 | 3>();
+  for (const ev of events) {
+    if (ev.type !== 'hint_opened' || !ev.taskId) continue;
+    const rawLevel = Number(ev.payload?.level ?? 3);
+    const level: 1 | 2 | 3 = rawLevel === 1 ? 1 : rawLevel === 2 ? 2 : 3;
+    const prev = byTask.get(ev.taskId) ?? 0;
+    if (level > prev) {
+      byTask.set(ev.taskId, level);
+    }
+  }
+
+  return LAB_TASKS.filter((t) => byTask.has(t.id)).map((t) => ({
+    taskId: t.id,
+    index: t.index,
+    shortTitle: t.shortTitle,
+    maxLevel: byTask.get(t.id)!,
+  }));
+}
+
 function buildRecommendations(p: ImportedParticipant): { text: string; evidence: string }[] {
   const recs: { text: string; evidence: string }[] = [];
   const diagArr = Object.values(p.progress.diagnosticAnswers);
@@ -57,6 +84,8 @@ function buildRecommendations(p: ImportedParticipant): { text: string; evidence:
   const failedAttempts = p.attempts.filter((a) => !a.success);
   const fixedCount = p.attempts.filter((a) => a.fixedAfterError).length;
   const customAssets = p.assets.filter((a) => a.isCustom).length;
+  const hintSummary = summarizeHintLevels(p.events);
+  const level3Tasks = hintSummary.filter((h) => h.maxLevel === 3);
 
   if (diagArr.length === 0) {
     recs.push({
@@ -79,6 +108,19 @@ function buildRecommendations(p: ImportedParticipant): { text: string; evidence:
     recs.push({
       text: 'Ученик успешно исправил первоначальную ошибку самостоятельно.',
       evidence: `Зафиксировано ${fixedCount} успешных исправлений после ошибки кода.`,
+    });
+  }
+
+  if (level3Tasks.length >= 2) {
+    recs.push({
+      text: 'На нескольких шагах открывалось полное решение (Ур. 3) — стоит закрепить синтаксис устно.',
+      evidence: `Уровень 3 открывался в шагах: ${level3Tasks.map((h) => `${h.index}. ${h.shortTitle}`).join(', ')}.`,
+    });
+  } else if (hintSummary.length > 0 && level3Tasks.length === 0) {
+    const maxOpened = Math.max(...hintSummary.map((h) => h.maxLevel));
+    recs.push({
+      text: 'Ученик пользовался подсказками аккуратно, не открывая готовое решение целиком.',
+      evidence: `Максимальный уровень подсказок: Ур. ${maxOpened} (идея или первая строка).`,
     });
   }
 
@@ -530,6 +572,52 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
                       </div>
                     </div>
                   </div>
+
+                  {/* Hint levels opened per task */}
+                  {(() => {
+                    const hintSummary = summarizeHintLevels(selected.events);
+                    return (
+                      <div className="mb-6">
+                        <h3 className="text-[15px] font-bold text-[#26313B] mb-2">
+                          Подсказки по шагам редактора
+                        </h3>
+                        {hintSummary.length === 0 ? (
+                          <div className="p-3.5 rounded-xl bg-[#DDF4ED]/70 border border-[#9EDBC7] text-[13.5px] font-medium text-[#134734]">
+                            Подсказки не открывались — ученик проходит шаги самостоятельно.
+                          </div>
+                        ) : (
+                          <div className="flex flex-wrap gap-2">
+                            {hintSummary.map((item) => {
+                              const badgeStyle =
+                                item.maxLevel === 1
+                                  ? 'bg-[#E0F5F6] border-[#9CDCDF] text-[#026468]'
+                                  : item.maxLevel === 2
+                                  ? 'bg-[#FEF6D4] border-[#E8C55A] text-[#5C4400]'
+                                  : 'bg-[#FCEAEA] border-[#F0BABA] text-[#8A2626]';
+                              const levelText =
+                                item.maxLevel === 1
+                                  ? 'Ур. 1 (идея)'
+                                  : item.maxLevel === 2
+                                  ? 'Ур. 2 (1-я строка)'
+                                  : 'Ур. 3 (решение)';
+                              return (
+                                <div
+                                  key={item.taskId}
+                                  className={`px-3 py-1.5 rounded-lg border text-[13px] font-semibold inline-flex items-center gap-2 ${badgeStyle}`}
+                                >
+                                  <span className="tabular-nums">
+                                    {item.index}. {item.shortTitle}
+                                  </span>
+                                  <span className="opacity-65">—</span>
+                                  <span>{levelText}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Saved main Python code preview */}
                   <div>

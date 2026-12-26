@@ -22,7 +22,6 @@ interface Particle {
   y: number;
   vx: number;
   vy: number;
-  size: number;
   life: number;
   maxLife: number;
   color: string;
@@ -50,6 +49,7 @@ export interface GameEngineSnapshot {
   running: boolean;
   paused: boolean;
   ended: boolean;
+  endWon: boolean;
   endMessage: string;
   score: number;
   lives: number;
@@ -68,6 +68,8 @@ export interface GameEngineSnapshot {
   hazardHits: number;
   popupCalls: number;
   shakeCalls: number;
+  rightInputActive?: boolean;
+  giftRespawns: number[];
 }
 
 /**
@@ -194,13 +196,20 @@ export class GameEngine {
   private running = false;
   private paused = false;
   private ended = false;
+  private endWon = false;
   private endMessage = '';
   private scoreChanged = false;
   private livesChanged = false;
   private playerMoved = false;
   private giftMoved = false;
+  private giftRespawns: number[] = [];
+  private lastGiftYById: Map<string, number> = new Map();
+  private soundsPlayed: string[] = [];
+  private silent = false;
 
   private updateCallback: ((dt: number) => void) | null = null;
+  private onForceZeroLives: (() => void) | null = null;
+  private onForceScoreTarget: (() => void) | null = null;
   private errorCallback: ((err: unknown) => void) | null = null;
   private stateChangeCallback: ((snapshot: GameEngineSnapshot) => void) | null = null;
 
@@ -209,9 +218,16 @@ export class GameEngine {
   private loadedUrls: Map<string, string> = new Map();
   private lastNotify = 0;
 
-  constructor() {
+  constructor(initialAssets?: AssetRecord[]) {
     this.initSnow();
-    this.loadDefaultImages();
+    const provided = new Set<AssetSlotId>();
+    if (initialAssets && initialAssets.length > 0) {
+      for (const a of initialAssets) {
+        if (a.dataUrl) provided.add(a.slotId);
+      }
+      this.syncAssets(initialAssets);
+    }
+    this.loadDefaultImages(provided);
   }
 
   private initSnow() {
@@ -225,16 +241,27 @@ export class GameEngine {
     }));
   }
 
-  private loadDefaultImages() {
-    this.loadImageForSlot('background', DEFAULT_IMAGES.background, false, 1, 0);
-    this.loadImageForSlot('player', DEFAULT_IMAGES.player, true, 1, 0);
-    this.loadImageForSlot('gift', DEFAULT_IMAGES.gift, true, 1, 0);
-    this.loadImageForSlot('bonus', DEFAULT_IMAGES.bonus, true, 1, 0);
-    this.loadImageForSlot('hazard', DEFAULT_IMAGES.hazard, true, 1, 0);
+  private loadDefaultImages(skipSlots?: Set<AssetSlotId>) {
+    if (!skipSlots?.has('background')) {
+      this.loadImageForSlot('background', DEFAULT_IMAGES.background, false, 1, 0);
+    }
+    if (!skipSlots?.has('player')) {
+      this.loadImageForSlot('player', DEFAULT_IMAGES.player, true, 1, 0);
+    }
+    if (!skipSlots?.has('gift')) {
+      this.loadImageForSlot('gift', DEFAULT_IMAGES.gift, true, 1, 0);
+    }
+    if (!skipSlots?.has('bonus')) {
+      this.loadImageForSlot('bonus', DEFAULT_IMAGES.bonus, true, 1, 0);
+    }
+    if (!skipSlots?.has('hazard')) {
+      this.loadImageForSlot('hazard', DEFAULT_IMAGES.hazard, true, 1, 0);
+    }
   }
 
   syncAssets(assets: AssetRecord[]) {
     for (const a of assets) {
+      if (!a.dataUrl) continue;
       const needsKeying = !a.isCustom && a.slotId !== 'background';
       this.loadImageForSlot(a.slotId, a.dataUrl, needsKeying, a.scale || 1, a.offsetY || 0);
     }
@@ -247,8 +274,12 @@ export class GameEngine {
     this.loadedUrls.set(slot, cacheKey);
 
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (!url.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => {
+      // Ignore stale loads (e.g. default preview finishing after a custom student asset)
+      if (this.loadedUrls.get(slot) !== cacheKey) return;
       if (keyWhite) {
         this.images.set(slot, createProcessedSpriteCanvas(img, true));
       } else {
@@ -337,15 +368,101 @@ export class GameEngine {
     this.popupCalls = 0;
     this.shakeCalls = 0;
     this.ended = false;
+    this.endWon = false;
     this.endMessage = '';
     this.paused = false;
     this.scoreChanged = false;
     this.livesChanged = false;
     this.playerMoved = false;
     this.giftMoved = false;
+    this.giftRespawns = [];
+    this.lastGiftYById.clear();
+    this.soundsPlayed = [];
     this.updateCallback = null;
+    this.onForceZeroLives = null;
+    this.onForceScoreTarget = null;
     this.emitState(true);
     this.render();
+  }
+
+  setSilent(silent: boolean) {
+    this.silent = silent;
+  }
+
+  getSoundsPlayed(): string[] {
+    return [...this.soundsPlayed];
+  }
+
+  syncScoreLives(score?: number, lives?: number) {
+    if (typeof score === 'number' && !Number.isNaN(score)) {
+      this.score = score;
+    }
+    if (typeof lives === 'number' && !Number.isNaN(lives)) {
+      this.lives = lives;
+    }
+  }
+
+  setOnForceZeroLives(cb: (() => void) | null) {
+    this.onForceZeroLives = cb;
+  }
+
+  forceZeroLives() {
+    if (this.onForceZeroLives) {
+      this.onForceZeroLives();
+    }
+    this.lives = 0;
+    this.livesChanged = true;
+    this.paused = false;
+    // Execute one tick immediately so the student's `if lives <= 0: game.end(...)` fires right away
+    if (this.updateCallback && !this.ended) {
+      try {
+        this.updateCallback(0.016);
+      } catch (err) {
+        this.errorCallback?.(err);
+      }
+    }
+    this.emitState(true);
+    this.render();
+  }
+
+  setOnForceScoreTarget(cb: (() => void) | null) {
+    this.onForceScoreTarget = cb;
+  }
+
+  forceScoreTarget() {
+    if (this.onForceScoreTarget) {
+      this.onForceScoreTarget();
+    }
+    this.scoreChanged = true;
+    this.paused = false;
+    if (this.updateCallback && !this.ended) {
+      try {
+        this.updateCallback(0.016);
+      } catch (err) {
+        this.errorCallback?.(err);
+      }
+    }
+    this.emitState(true);
+    this.render();
+  }
+
+  alignSpritesForOverlap(roleA: string, roleB: string): boolean {
+    const a = this.getSpritesByRole(roleA)[0];
+    const b = this.getSpritesByRole(roleB)[0];
+    if (!a || !b) return false;
+    b.x = a.x + Math.max(4, Math.round((a.width - b.width) / 2));
+    b.y = a.y + Math.max(4, Math.round((a.height - b.height) / 2));
+    return true;
+  }
+
+  getSpritesByRole(role: string): GameSprite[] {
+    return Array.from(this.sprites.values()).filter((s) => s.role === role);
+  }
+
+  setSpritesY(role: string, y: number) {
+    for (const s of this.sprites.values()) {
+      if (s.role === role) s.y = y;
+    }
   }
 
   createSprite(role: string, x = 300, y = 200, width?: number, height?: number): GameSprite {
@@ -443,6 +560,8 @@ export class GameEngine {
   }
 
   playSound(kind: string) {
+    this.soundsPlayed.push(kind);
+    if (this.silent) return;
     const allowed: SoundEffectKind[] = ['catch', 'bonus', 'hit', 'end'];
     if (allowed.includes(kind as SoundEffectKind)) {
       soundEffects.play(kind as SoundEffectKind);
@@ -487,6 +606,19 @@ export class GameEngine {
       soundEffects.play('end');
     }
     this.ended = true;
+    this.endWon = false;
+    this.endMessage = String(text);
+    this.running = false;
+    this.emitState(true);
+    this.render();
+  }
+
+  winGame(text = 'Победа! Молодец!') {
+    if (!this.ended) {
+      soundEffects.play('levelUp');
+    }
+    this.ended = true;
+    this.endWon = true;
     this.endMessage = String(text);
     this.running = false;
     this.emitState(true);
@@ -498,6 +630,7 @@ export class GameEngine {
     this.running = true;
     this.paused = false;
     this.ended = false;
+    this.endWon = false;
     this.lastTime = performance.now();
     this.stopLoop();
     this.emitState(true);
@@ -532,12 +665,19 @@ export class GameEngine {
             return;
           }
         }
-        // Track motion
+        // Track motion & gift respawns
         for (const s of this.sprites.values()) {
           if (Math.abs(s.x - s.startX) > 2 || Math.abs(s.y - s.startY) > 2) {
             s.moved = true;
             if (s.role === 'player') this.playerMoved = true;
             if (s.role === 'gift') this.giftMoved = true;
+          }
+          if (s.role === 'gift') {
+            const prevY = this.lastGiftYById.get(s.id);
+            if (prevY !== undefined && prevY > this.height - 20 && s.y <= 0) {
+              this.giftRespawns.push(Math.round(s.x));
+            }
+            this.lastGiftYById.set(s.id, s.y);
           }
         }
       } else {
@@ -583,18 +723,16 @@ export class GameEngine {
   }
 
   private spawnBurst(x: number, y: number, color: string) {
-    for (let i = 0; i < 12; i++) {
-      const ang = (Math.PI * 2 * i) / 12 + Math.random() * 0.3;
-      const spd = 70 + Math.random() * 110;
+    for (let k = 0; k < 10; k++) {
+      const a = (Math.PI * 2 * k) / 10;
       this.particles.push({
         x,
         y,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 30,
-        size: 3 + Math.random() * 4,
-        life: 0.45 + Math.random() * 0.25,
-        maxLife: 0.7,
-        color: i % 2 === 0 ? color : '#F4C914',
+        vx: Math.cos(a) * (48 + Math.random() * 58),
+        vy: Math.sin(a) * (48 + Math.random() * 58) - 18,
+        life: 0.45,
+        maxLife: 0.45,
+        color: k % 2 === 0 ? color : '#FFFFFF',
       });
     }
   }
@@ -609,7 +747,6 @@ export class GameEngine {
       }
       p.x += p.vx * dt;
       p.y += p.vy * dt;
-      p.vy += 180 * dt;
     }
   }
 
@@ -621,7 +758,7 @@ export class GameEngine {
         this.floatingTexts.splice(i, 1);
         continue;
       }
-      f.y -= 48 * dt;
+      f.y -= 42 * dt;
     }
   }
 
@@ -630,6 +767,7 @@ export class GameEngine {
       running: this.running,
       paused: this.paused,
       ended: this.ended,
+      endWon: this.endWon,
       endMessage: this.endMessage,
       score: this.score,
       lives: this.lives,
@@ -648,6 +786,8 @@ export class GameEngine {
       hazardHits: this.hazardHits,
       popupCalls: this.popupCalls,
       shakeCalls: this.shakeCalls,
+      rightInputActive: this.keysDown.has('RIGHT') || this.virtualKeys.has('RIGHT'),
+      giftRespawns: [...this.giftRespawns],
     };
   }
 
@@ -700,17 +840,17 @@ export class GameEngine {
       const img = this.images.get(s.role);
       const offsetY = this.assetMeta.get(s.role)?.offsetY ?? 0;
 
-      // Subtle blink on player during brief invulnerability after hazard hit
-      if (s.role === 'player' && this.invulnTimer > 0 && Math.floor(this.invulnTimer * 14) % 2 === 0) {
-        ctx.globalAlpha = 0.45;
-      }
-
       // Soft ground shadow for player
       if (s.role === 'player') {
         ctx.fillStyle = 'rgba(38, 49, 59, 0.14)';
         ctx.beginPath();
         ctx.ellipse(s.x + s.width / 2, s.y + s.height - 4 + offsetY, s.width * 0.34, 6, 0, 0, Math.PI * 2);
         ctx.fill();
+      }
+
+      // Simple blink on player during brief invulnerability after hazard hit
+      if (s.role === 'player' && this.invulnTimer > 0 && Math.floor(this.invulnTimer * 14) % 2 === 0) {
+        ctx.globalAlpha = 0.45;
       }
 
       if (img) {
@@ -721,24 +861,23 @@ export class GameEngine {
       ctx.globalAlpha = 1;
     }
 
-    // 4. Particles
+    // 4. Simple particles matching the Screen 1 preview
     for (const p of this.particles) {
       ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
       ctx.fillStyle = p.color;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.globalAlpha = 1;
 
     // 4b. Floating score/damage popups (+1, +3, −1)
     for (const f of this.floatingTexts) {
-      const alpha = Math.min(1, (f.life / f.maxLife) * 1.4);
-      ctx.globalAlpha = Math.max(0, alpha);
-      ctx.font = '700 20px Rubik, sans-serif';
+      ctx.globalAlpha = Math.min(1, (f.life / f.maxLife) * 1.4);
+      ctx.font = '700 18px Rubik, sans-serif';
       ctx.textAlign = 'center';
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgba(255,255,255,0.94)';
       ctx.strokeText(f.text, f.x, f.y);
       ctx.fillStyle = f.color;
       ctx.fillText(f.text, f.x, f.y);
@@ -823,19 +962,30 @@ export class GameEngine {
 
     // 8. Pause or Game Over overlay
     if (this.ended) {
-      ctx.fillStyle = 'rgba(38, 49, 59, 0.56)';
+      ctx.fillStyle = this.endWon ? 'rgba(4, 137, 142, 0.44)' : 'rgba(38, 49, 59, 0.56)';
       ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
       ctx.fillStyle = '#FFFFFF';
-      const boxH = this.maxCombo >= 2 ? 186 : 160;
-      this.roundRect(ctx, GAME_WIDTH / 2 - 185, GAME_HEIGHT / 2 - boxH / 2, 370, boxH, 20);
+      const boxH = this.maxCombo >= 2 ? 196 : 170;
+      const boxY = GAME_HEIGHT / 2 - boxH / 2;
+      this.roundRect(ctx, GAME_WIDTH / 2 - 195, boxY, 390, boxH, 20);
       ctx.fill();
-      ctx.fillStyle = '#26313B';
-      ctx.font = '700 28px Rubik, sans-serif';
+      if (this.endWon) {
+        ctx.fillStyle = '#06B8BE';
+        this.roundRect(ctx, GAME_WIDTH / 2 - 195, boxY, 390, 10, 20);
+        ctx.fill();
+        ctx.fillRect(GAME_WIDTH / 2 - 195, boxY + 5, 390, 5);
+      }
+      ctx.fillStyle = this.endWon ? '#026468' : '#26313B';
+      ctx.font = '700 26px Rubik, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(this.endMessage || 'Игра окончена!', GAME_WIDTH / 2, GAME_HEIGHT / 2 - boxH / 2 + 54);
+      ctx.fillText(
+        this.endMessage || (this.endWon ? 'Победа!' : 'Игра окончена!'),
+        GAME_WIDTH / 2,
+        boxY + 58
+      );
       ctx.fillStyle = '#4C5F6E';
       ctx.font = '600 18px Manrope, sans-serif';
-      ctx.fillText(`Итоговый счёт: ${this.score}`, GAME_WIDTH / 2, GAME_HEIGHT / 2 - boxH / 2 + 94);
+      ctx.fillText(`Итоговый счёт: ${this.score}`, GAME_WIDTH / 2, boxY + 98);
       if (this.maxCombo >= 2) {
         ctx.fillStyle = '#9E7B00';
         ctx.font = '600 15px Manrope, sans-serif';

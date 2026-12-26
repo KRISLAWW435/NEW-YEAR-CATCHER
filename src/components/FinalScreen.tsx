@@ -56,13 +56,14 @@ export const FinalScreen: React.FC<FinalScreenProps> = ({
   onBackMap,
   onOpenMentor,
 }) => {
-  const engine = useMemo(() => new GameEngine(), []);
+  const engine = useMemo(() => new GameEngine(assets), []);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [snapshot, setSnapshot] = useState<GameEngineSnapshot | null>(null);
   const [exportStatus, setExportStatus] = useState<string>('');
   const [busy, setBusy] = useState<string | null>(null);
 
   const playGame = async () => {
+    engine.syncAssets(assets);
     await sharedPythonRuntime.runGameCode(project.mainCode, engine);
   };
 
@@ -76,6 +77,11 @@ export const FinalScreen: React.FC<FinalScreenProps> = ({
       engine.attachCanvas(null);
     };
   }, [engine]);
+
+  useEffect(() => {
+    engine.syncAssets(assets);
+    engine.render();
+  }, [assets, engine]);
 
   const handleExportHtml = async () => {
     setBusy('html');
