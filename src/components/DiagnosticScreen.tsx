@@ -41,6 +41,7 @@ interface DiagnosticScreenProps {
   track?: TrackChoice;
   onSelectTrack?: (track: TrackChoice) => void;
   onAnswer: (answer: DiagnosticAnswer) => void;
+  onHintOpen?: (taskId: string) => void;
   onComplete: () => void;
   onBack: () => void;
 }
@@ -308,6 +309,7 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
   track,
   onSelectTrack,
   onAnswer,
+  onHintOpen,
   onComplete,
   onBack,
 }) => {
@@ -331,6 +333,8 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
   const [codeErrorsCount, setCodeErrorsCount] = useState(0);
   const [showSummary, setShowSummary] = useState(false);
   const summarySoundPlayedRef = useRef(false);
+  const attemptStartedAtRef = useRef<number>(Date.now());
+  const hintLoggedForStepRef = useRef<Set<string>>(new Set());
 
   // Bulbs passed + 1st-try stars (⭐)
   const [chargedIds, setChargedIds] = useState<string[]>(() =>
@@ -437,6 +441,13 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
     }
   };
 
+  const consumeAttemptDurationSec = () => {
+    const now = Date.now();
+    const sec = Math.max(1, Math.min(600, Math.round((now - attemptStartedAtRef.current) / 1000)));
+    attemptStartedAtRef.current = now;
+    return sec;
+  };
+
   const moveTo = (idx: number, taskList = visibleTasks) => {
     const target = taskList[idx];
     if (!target) return;
@@ -451,6 +462,7 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
     setCodeErrorsCount(0);
     setFeedback(null);
     setCodeError(null);
+    attemptStartedAtRef.current = Date.now();
   };
 
   const handleSingleSelect = (optId: string) => {
@@ -478,6 +490,9 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
       selectedOption: optId,
       correct: opt.isCorrect,
       attempts: nextAttempts,
+      errorType: opt.isCorrect ? undefined : 'WrongOption',
+      errorMessage: opt.isCorrect ? undefined : opt.reason || opt.label,
+      durationSec: consumeAttemptDurationSec(),
       hintUsed: hintOpen,
       answeredAt: new Date().toISOString(),
       topic: task.topic,
@@ -539,11 +554,20 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
     const nextAttempts = attempts + 1;
     setAttempts(nextAttempts);
 
+    const multiErrMsg = isExact
+      ? undefined
+      : wrongPicked.length > 0
+      ? wrongPicked[0].reason || `Неверный выбор: ${wrongPicked.map((w) => w.label).join(', ')}`
+      : `Не отмечено вариантов: ${missedCount}`;
+
     onAnswer({
       taskId: task.id,
       selectedOption: selectedOptions.join(','),
       correct: isExact,
       attempts: nextAttempts,
+      errorType: isExact ? undefined : wrongPicked.length > 0 ? 'WrongOption' : 'IncompleteMulti',
+      errorMessage: multiErrMsg,
+      durationSec: consumeAttemptDurationSec(),
       hintUsed: hintOpen,
       answeredAt: new Date().toISOString(),
       topic: task.topic,
@@ -624,6 +648,9 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
         codeInput: `${LOCKED_CODE_PREFIX}${normalizedCode}`,
         correct: false,
         attempts: nextAttempts,
+        errorType: errType,
+        errorMessage: friendlyMsg,
+        durationSec: consumeAttemptDurationSec(),
         hintUsed: hintOpen,
         answeredAt: new Date().toISOString(),
         topic: task.topic,
@@ -720,6 +747,7 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
         codeInput: fullCode,
         correct: true,
         attempts: nextAttempts,
+        durationSec: consumeAttemptDurationSec(),
         hintUsed: hintOpen,
         answeredAt: new Date().toISOString(),
         topic: task.topic,
@@ -745,6 +773,10 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
     setCodeError(null);
     setFeedback(null);
     setHintOpen(true);
+    if (!hintLoggedForStepRef.current.has(task.id)) {
+      hintLoggedForStepRef.current.add(task.id);
+      onHintOpen?.(task.id);
+    }
   };
 
   const handleInsertFourSpaces = () => {
@@ -2022,7 +2054,14 @@ export const DiagnosticScreen: React.FC<DiagnosticScreenProps> = ({
         <div className="pt-5 border-t border-[#DCE6EE] flex flex-wrap items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => setHintOpen((v) => !v)}
+            onClick={() => {
+              const nextOpen = !hintOpen;
+              setHintOpen(nextOpen);
+              if (nextOpen && !hintLoggedForStepRef.current.has(task.id)) {
+                hintLoggedForStepRef.current.add(task.id);
+                onHintOpen?.(task.id);
+              }
+            }}
             className="inline-flex items-center gap-1.5 text-[15.5px] font-semibold text-[#3F5361] hover:text-[#1D2A35] cursor-pointer whitespace-nowrap"
           >
             <HelpCircle size={18} />

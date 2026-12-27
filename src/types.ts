@@ -100,16 +100,33 @@ export interface SessionRecord {
   completedAt?: string;
 }
 
+export interface DiagnosticAttemptEntry {
+  attempt: number;
+  correct: boolean;
+  selectedOption?: string;
+  codeInput?: string;
+  errorType?: string;
+  errorMessage?: string;
+  hintUsed: boolean;
+  durationSec?: number;
+  answeredAt: string;
+}
+
 export interface DiagnosticAnswer {
   taskId: string;
   selectedOption?: string;
   codeInput?: string;
   correct: boolean;
   attempts: number;
+  wrongAttempts?: number;
+  errorType?: string;
+  errorMessage?: string;
+  durationSec?: number;
   hintUsed: boolean;
   fastTracked?: boolean;
   answeredAt: string;
   topic: string;
+  history?: DiagnosticAttemptEntry[];
 }
 
 export interface ProgressRecord {

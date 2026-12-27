@@ -14,7 +14,6 @@ import {
   SCHEMA_VERSION,
   SessionRecord,
 } from '../types';
-import { DIAGNOSTIC_TASKS } from '../data/curriculum';
 import { normalizeImageToTargetSize } from './imageNormalizeService';
 import { analyzeStudent } from './knowledgeAnalyzer';
 
@@ -733,20 +732,21 @@ export function exportMentorReport(participants: ImportedParticipant[], format: 
       'Никнейм',
       'Трек',
       'Общий статус',
-      'Диагностика (%)',
+      'Разминка (с 1-й попытки)',
+      'Ошибок в разминке',
+      'Точность разминки (%)',
       'Навыки Python (%)',
       'Навыки дизайна (%)',
       'Заданий выполнено',
       'Завершил проект',
       'Активных минут',
-      'Попыток',
-      'Ошибок',
+      'Запусков кода',
+      'Ошибок в коде',
       'Своих изображений',
+      'Больше всего ошибок',
       'Точки внимания',
     ];
     const rows = analyzed.map(({ participant: p, analysis }) => {
-      const diagValues = Object.values(p.progress.diagnosticAnswers);
-      const diagPct = diagValues.length ? Math.round((diagValues.filter((d) => d.correct).length / diagValues.length) * 100) : 0;
       const errors = p.attempts.filter((a) => !a.success).length;
       const diffText = analysis.difficulties.map((d) => d.title).join('; ');
       return [
@@ -754,7 +754,9 @@ export function exportMentorReport(participants: ImportedParticipant[], format: 
         `"${p.profile.nickname.replace(/"/g, '""')}"`,
         `"${analysis.trackLabel}"`,
         `"${analysis.overallLabel}"`,
-        diagPct,
+        `${analysis.warmupStats.firstTryCount}/${analysis.warmupStats.totalAvailable}`,
+        analysis.warmupStats.totalMistakes,
+        analysis.warmupStats.accuracyPct ?? '',
         analysis.codingScorePct ?? '',
         analysis.designScorePct ?? '',
         p.progress.completedTasks.length,
@@ -763,6 +765,7 @@ export function exportMentorReport(participants: ImportedParticipant[], format: 
         p.attempts.length,
         errors,
         p.assets.filter((a) => a.isCustom && a.origin !== 'library').length,
+        `"${(analysis.overallStats.mostProblematicArea || '').replace(/"/g, '""')}"`,
         `"${diffText.replace(/"/g, '""')}"`,
       ].join(',');
     });
@@ -784,7 +787,7 @@ export function exportMentorReport(participants: ImportedParticipant[], format: 
 <html lang="ru">
 <head><meta charset="utf-8"><title>Отчёт наставника — NEW YEAR CATCHER</title>
 <style>
-  body { font-family: system-ui, sans-serif; background: #F4F8FB; color: #26313B; padding: 32px; max-width: 1080px; margin: 0 auto; }
+  body { font-family: system-ui, sans-serif; background: #F4F8FB; color: #26313B; padding: 32px; max-width: 1120px; margin: 0 auto; }
   h1, h2 { color: #26313B; }
   .card { background: #fff; border: 1px solid #D5E0E8; border-radius: 16px; padding: 20px; margin-bottom: 18px; }
   table { width: 100%; border-collapse: collapse; }
@@ -797,14 +800,14 @@ export function exportMentorReport(participants: ImportedParticipant[], format: 
     <p>Всего участников: <b>${total}</b> · Завершили проект: <b>${done}</b></p>
   </div>
   <div class="card">
-    <h2>2. Анализатор знаний участников</h2>
+    <h2>2. Статистика учеников</h2>
     <table>
-      <thead><tr><th>Никнейм</th><th>Трек</th><th>Статус</th><th>Код</th><th>Дизайн</th><th>Диагностика</th><th>Сложности</th></tr></thead>
+      <thead><tr><th>Никнейм</th><th>Трек</th><th>Статус</th><th>Разминка</th><th>Ошибок в разминке</th><th>Код</th><th>Дизайн</th><th>Где больше всего ошибок</th></tr></thead>
       <tbody>
         ${analyzed
           .map(
             ({ participant: p, analysis }) =>
-              `<tr><td><b>${esc(p.profile.nickname)}</b></td><td>${esc(analysis.trackLabel)}</td><td>${esc(analysis.overallLabel)}</td><td>${analysis.codingScorePct !== null ? analysis.codingScorePct + '%' : '—'}</td><td>${analysis.designScorePct !== null ? analysis.designScorePct + '%' : '—'}</td><td>${Object.values(p.progress.diagnosticAnswers).filter((d) => d.correct).length}/${DIAGNOSTIC_TASKS.length}</td><td>${analysis.difficulties.length ? analysis.difficulties.map((d) => esc(d.title)).join('<br/>') : 'Без замечаний'}</td></tr>`
+              `<tr><td><b>${esc(p.profile.nickname)}</b></td><td>${esc(analysis.trackLabel)}</td><td>${esc(analysis.overallLabel)}</td><td>${analysis.warmupStats.firstTryCount}/${analysis.warmupStats.totalAvailable} (${analysis.warmupStats.accuracyPct !== null ? analysis.warmupStats.accuracyPct + '%' : '—'})</td><td>${analysis.warmupStats.totalMistakes}</td><td>${analysis.codingScorePct !== null ? analysis.codingScorePct + '%' : '—'}</td><td>${analysis.designScorePct !== null ? analysis.designScorePct + '%' : '—'}</td><td>${esc(analysis.overallStats.mostProblematicArea || 'Без ошибок')}</td></tr>`
           )
           .join('')}
       </tbody>

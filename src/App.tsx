@@ -361,14 +361,59 @@ export default function App() {
 
   const handleDiagnosticAnswer = (answer: DiagnosticAnswer) => {
     if (!progress) return;
+    const prev = progress.diagnosticAnswers[answer.taskId];
+    const prevHistory =
+      prev?.history && prev.history.length > 0
+        ? prev.history
+        : prev
+        ? [
+            {
+              attempt: 1,
+              correct: prev.correct,
+              selectedOption: prev.selectedOption,
+              codeInput: prev.codeInput,
+              errorType: prev.errorType,
+              errorMessage: prev.errorMessage,
+              hintUsed: prev.hintUsed,
+              durationSec: prev.durationSec,
+              answeredAt: prev.answeredAt,
+            },
+          ]
+        : [];
+
+    const nextAttemptNum = prevHistory.length + 1;
+    const newEntry = {
+      attempt: nextAttemptNum,
+      correct: answer.correct,
+      selectedOption: answer.selectedOption,
+      codeInput: answer.codeInput,
+      errorType: answer.errorType,
+      errorMessage: answer.errorMessage,
+      hintUsed: answer.hintUsed,
+      durationSec: answer.durationSec,
+      answeredAt: answer.answeredAt,
+    };
+    const nextHistory = [...prevHistory, newEntry];
+    const wrongAttempts = nextHistory.filter((h) => !h.correct).length;
+    const totalDurationSec = nextHistory.reduce((sum, h) => sum + (h.durationSec ?? 0), 0);
+
+    const mergedAnswer: DiagnosticAnswer = {
+      ...answer,
+      attempts: nextHistory.length,
+      wrongAttempts,
+      durationSec: totalDurationSec || answer.durationSec,
+      hintUsed: Boolean(prev?.hintUsed || answer.hintUsed),
+      history: nextHistory,
+    };
+
     const nextProgress: ProgressRecord = {
       ...progress,
       diagnosticAnswers: {
         ...progress.diagnosticAnswers,
-        [answer.taskId]: answer,
+        [answer.taskId]: mergedAnswer,
       },
       snowflakes:
-        answer.correct && !progress.diagnosticAnswers[answer.taskId]?.correct
+        answer.correct && !prev?.correct
           ? progress.snowflakes + 5
           : progress.snowflakes,
       updatedAt: new Date().toISOString(),
@@ -379,6 +424,13 @@ export default function App() {
       correct: answer.correct,
       topic: answer.topic,
       hintUsed: answer.hintUsed,
+      attempt: nextAttemptNum,
+      wrongAttempts,
+      selectedOption: answer.selectedOption ?? null,
+      errorType: answer.errorType ?? null,
+      errorMessage: answer.errorMessage ? answer.errorMessage.slice(0, 140) : null,
+      durationSec: answer.durationSec ?? null,
+      isFirstTry: nextAttemptNum === 1 && answer.correct,
     });
   };
 
@@ -894,6 +946,7 @@ export default function App() {
             track={profile.track}
             onSelectTrack={handleSelectTrack}
             onAnswer={handleDiagnosticAnswer}
+            onHintOpen={(taskId) => safeLogEvent('hint_opened', taskId, { level: 1, source: 'diagnostic' })}
             onComplete={handleDiagnosticComplete}
             onBack={() => setScreen('map')}
           />
