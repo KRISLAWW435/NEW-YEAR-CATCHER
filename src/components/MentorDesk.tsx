@@ -1,24 +1,30 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
   BarChart3,
   CheckCircle2,
+  CheckSquare,
   Circle,
   Clock,
   Code2,
+  Columns2,
   Compass,
   Download,
   FileArchive,
+  FileText,
   Flame,
   HelpCircle,
   MessageSquarePlus,
   MinusCircle,
   Palette,
   Sparkles,
+  Square,
+  Trash2,
   TriangleAlert,
   Upload,
   UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -34,10 +40,11 @@ import {
   SessionRecord,
 } from '../types';
 import { exportMentorReport, importMentorArchives } from '../services/exportService';
+import { exportMentorPdfReport } from '../services/pdfReportService';
 import { analyzeStudent, SkillMetric } from '../services/knowledgeAnalyzer';
 import { createUid } from '../services/storageService';
 import { AvatarIcon } from './AvatarIcon';
-import { DIAGNOSTIC_TASKS, LAB_TASKS } from '../data/curriculum';
+import { LAB_TASKS } from '../data/curriculum';
 
 function formatDurationShort(seconds: number | null | undefined): string {
   if (!seconds || seconds <= 0) return '—';
@@ -182,7 +189,12 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
   const [participants, setParticipants] = useState<ImportedParticipant[]>([]);
   const [importReport, setImportReport] = useState<ImportReportItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [viewMode, setViewMode] = useState<'group' | 'compare' | 'single'>('single');
+  const userPickedModeRef = useRef(false);
   const [importing, setImporting] = useState(false);
+  const [pdfGenerating, setPdfGenerating] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
   const [showSecondaryDomain, setShowSecondaryDomain] = useState(false);
 
   // Auto-load current browser student into Mentor Desk so child stats appear immediately
@@ -218,6 +230,7 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
       return prev;
     });
     setSelectedId((prevId) => prevId ?? localId);
+    setCompareIds((prev) => (prev.length === 0 ? [localId] : prev));
   }, [currentStudent]);
 
   // Manual oral answer form
@@ -227,18 +240,65 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
   const [noteResult, setNoteResult] = useState<MentorNote['result']>('understood');
   const [noteComment, setNoteComment] = useState('');
 
-  const handleImportFiles = async (files: FileList | null) => {
+  const switchViewMode = (mode: 'group' | 'compare' | 'single') => {
+    userPickedModeRef.current = true;
+    setViewMode(mode);
+  };
+
+  const handleImportFiles = async (files: FileList | File[] | null) => {
     if (!files || !files.length) return;
     setImporting(true);
     try {
       const res = await importMentorArchives(files, participants);
       setParticipants(res.participants);
       setImportReport(res.report);
+      const allIds = res.participants.map((p) => p.participantId);
+      setCompareIds((prev) => Array.from(new Set([...prev.filter((id) => allIds.includes(id)), ...allIds])));
       if (res.participants.length > 0 && !selectedId) {
         setSelectedId(res.participants[0].participantId);
       }
+      if (res.participants.length >= 2 && !userPickedModeRef.current) {
+        setViewMode('group');
+      }
     } finally {
       setImporting(false);
+    }
+  };
+
+  const handleRemoveParticipant = (participantId: string) => {
+    setParticipants((prev) => {
+      const next = prev.filter((p) => p.participantId !== participantId);
+      if (selectedId === participantId) {
+        setSelectedId(next[0]?.participantId ?? null);
+      }
+      if (next.length <= 1 && viewMode !== 'single') {
+        setViewMode('single');
+      }
+      return next;
+    });
+    setCompareIds((prev) => prev.filter((id) => id !== participantId));
+  };
+
+  const handleClearAllParticipants = () => {
+    setParticipants([]);
+    setCompareIds([]);
+    setSelectedId(null);
+    setImportReport([]);
+    userPickedModeRef.current = false;
+    setViewMode('single');
+  };
+
+  const toggleCompareId = (id: string) => {
+    setCompareIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleDownloadPdf = async (target: ImportedParticipant[], singleStudentName?: string) => {
+    if (!target.length || pdfGenerating) return;
+    setPdfGenerating(true);
+    try {
+      await exportMentorPdfReport(target, { singleStudentName });
+    } finally {
+      setPdfGenerating(false);
     }
   };
 
@@ -263,6 +323,7 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
       const without = prev.filter((p) => p.participantId !== item.participantId);
       return [item, ...without];
     });
+    setCompareIds((prev) => (prev.includes(item.participantId) ? prev : [item.participantId, ...prev]));
     setSelectedId(item.participantId);
     setImportReport([
       {
@@ -350,26 +411,91 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
 
     const warmupTopicMap = new Map<
       string,
-      { taskId: string; topic: string; wrongCount: number; attempts: number; studentsWithErrors: number }
+      {
+        taskId: string;
+        topic: string;
+        wrongCount: number;
+        attempts: number;
+        studentsWithErrors: number;
+        wrongReasonCounts: Map<string, number>;
+      }
     >();
     let totalWarmupMistakesGroup = 0;
-    for (const { analysis } of analyzedParticipants) {
+    let totalWarmupChecksGroup = 0;
+    let totalLabMistakesGroup = 0;
+    let totalLabAttemptsGroup = 0;
+    const labStepMap = new Map<string, { taskId: string; title: string; errors: number; attempts: number; students: number }>();
+
+    for (const { participant: p, analysis } of analyzedParticipants) {
       totalWarmupMistakesGroup += analysis.warmupStats.totalMistakes;
+      totalWarmupChecksGroup += analysis.warmupStats.totalChecks;
+      totalLabAttemptsGroup += p.attempts.length;
+      totalLabMistakesGroup += p.attempts.filter((a) => !a.success).length;
+
       for (const w of analysis.warmupStats.items) {
         if (w.wrongCount <= 0) continue;
         const prev = warmupTopicMap.get(w.taskId);
+        const reasonMap = prev?.wrongReasonCounts ?? new Map<string, number>();
+        for (const wc of w.wrongChoices) {
+          reasonMap.set(wc.label, (reasonMap.get(wc.label) ?? 0) + wc.count);
+        }
+        for (const ce of w.codeErrors) {
+          reasonMap.set(ce.type, (reasonMap.get(ce.type) ?? 0) + ce.count);
+        }
         warmupTopicMap.set(w.taskId, {
           taskId: w.taskId,
           topic: w.topic,
           wrongCount: (prev?.wrongCount ?? 0) + w.wrongCount,
           attempts: (prev?.attempts ?? 0) + w.attempts,
           studentsWithErrors: (prev?.studentsWithErrors ?? 0) + 1,
+          wrongReasonCounts: reasonMap,
+        });
+      }
+
+      for (const lt of analysis.labTaskStats) {
+        if (lt.errors <= 0) continue;
+        const prev = labStepMap.get(lt.taskId);
+        labStepMap.set(lt.taskId, {
+          taskId: lt.taskId,
+          title: `${lt.index}. ${lt.shortTitle}`,
+          errors: (prev?.errors ?? 0) + lt.errors,
+          attempts: (prev?.attempts ?? 0) + lt.attempts,
+          students: (prev?.students ?? 0) + 1,
         });
       }
     }
-    const warmupGroupHotspots = Array.from(warmupTopicMap.values()).sort(
-      (a, b) => b.wrongCount - a.wrongCount || b.studentsWithErrors - a.studentsWithErrors
+
+    const warmupGroupHotspots = Array.from(warmupTopicMap.values())
+      .map((item) => {
+        const topWrong = Array.from(item.wrongReasonCounts.entries()).sort((a, b) => b[1] - a[1])[0];
+        return {
+          taskId: item.taskId,
+          topic: item.topic,
+          wrongCount: item.wrongCount,
+          attempts: item.attempts,
+          studentsWithErrors: item.studentsWithErrors,
+          topWrongLabel: topWrong ? `${topWrong[0]} (${topWrong[1]}×)` : undefined,
+        };
+      })
+      .sort((a, b) => b.wrongCount - a.wrongCount || b.studentsWithErrors - a.studentsWithErrors);
+
+    const labGroupHotspots = Array.from(labStepMap.values()).sort(
+      (a, b) => b.errors - a.errors || b.students - a.students
     );
+
+    const warmupAccs = analyzedParticipants
+      .map((e) => e.analysis.warmupStats.accuracyPct)
+      .filter((v): v is number => v !== null);
+    const avgWarmupAcc = warmupAccs.length
+      ? Math.round(warmupAccs.reduce((a, b) => a + b, 0) / warmupAccs.length)
+      : null;
+
+    const labAccs = analyzedParticipants
+      .map((e) => e.analysis.overallStats.labSuccessRatePct)
+      .filter((v): v is number => v !== null);
+    const avgLabAcc = labAccs.length
+      ? Math.round(labAccs.reduce((a, b) => a + b, 0) / labAccs.length)
+      : null;
 
     return {
       total,
@@ -382,12 +508,21 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
       taskFailCounts,
       warmupGroupHotspots,
       totalWarmupMistakesGroup,
+      totalWarmupChecksGroup,
+      totalLabMistakesGroup,
+      totalLabAttemptsGroup,
+      labGroupHotspots,
+      avgWarmupAcc,
+      avgLabAcc,
     };
   }, [participants, analyzedParticipants]);
 
   const selectedEntry = analyzedParticipants.find((e) => e.participant.participantId === selectedId) ?? null;
   const selected = selectedEntry?.participant ?? null;
   const selectedAnalysis = selectedEntry?.analysis ?? null;
+  const compareEntries = analyzedParticipants.filter((e) =>
+    compareIds.includes(e.participant.participantId)
+  );
 
   const renderSkillGroup = (title: string, icon: React.ReactNode, skills: SkillMetric[]) => (
     <div className="space-y-2.5">
@@ -449,9 +584,24 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
   );
 
   return (
-    <div className="relative z-10 max-w-[1320px] mx-auto px-6 py-8 animate-card-enter">
+    <div
+      className="relative z-10 max-w-[1360px] mx-auto px-6 py-8 animate-card-enter"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setIsDragOver(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+        setIsDragOver(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setIsDragOver(false);
+        handleImportFiles(e.dataTransfer.files);
+      }}
+    >
       {/* Top Mentor Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div>
           <button
             onClick={onBack}
@@ -462,23 +612,23 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
           </button>
           <h1 className="text-[32px] font-bold text-[#26313B]">MENTOR DESK</h1>
           <p className="text-[15.5px] text-[#566875]">
-            Загрузка архивов участников, анализ ошибок Python и фиксация устных ответов.
+            Загрузи один или несколько ZIP-архивов учеников — сравнивай одновременно, смотри статистику группы и скачивай PDF.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {currentStudent && (
             <button
               onClick={handleLoadLocalStudent}
               className="h-11 px-4 rounded-xl bg-white border border-[#D5E0E8] hover:bg-[#E5EDF2] text-[#26313B] font-semibold text-[14px] inline-flex items-center gap-2 cursor-pointer"
             >
               <UserPlus size={16} />
-              <span>Загрузить текущий профиль ({currentStudent.profile.nickname})</span>
+              <span>Текущий профиль ({currentStudent.profile.nickname})</span>
             </button>
           )}
           <label className="h-11 px-5 rounded-xl bg-[#04898E] hover:bg-[#03767A] text-white font-semibold text-[14.5px] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap">
             <Upload size={16} />
-            <span>{importing ? 'Проверяем архивы…' : 'Загрузить архив результатов'}</span>
+            <span>{importing ? 'Проверяем архивы…' : 'Добавить архивы (.zip)'}</span>
             <input
               type="file"
               accept=".zip"
@@ -490,8 +640,77 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
               }}
             />
           </label>
+          {participants.length > 0 && (
+            <button
+              type="button"
+              disabled={pdfGenerating}
+              onClick={() =>
+                handleDownloadPdf(
+                  participants,
+                  participants.length === 1 ? participants[0].profile.nickname : undefined
+                )
+              }
+              className="h-11 px-5 rounded-xl bg-[#26313B] hover:bg-[#19222A] disabled:opacity-60 text-white font-semibold text-[14.5px] inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+            >
+              <FileText size={16} />
+              <span>
+                {pdfGenerating
+                  ? 'Собираем PDF…'
+                  : participants.length > 1
+                  ? `Скачать PDF (${participants.length} уч.)`
+                  : 'Скачать PDF'}
+              </span>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Drag & drop hint strip when participants exist */}
+      {participants.length > 0 && (
+        <div
+          className={`mb-6 rounded-2xl border-2 border-dashed px-5 py-3 flex flex-wrap items-center justify-between gap-3 transition-colors ${
+            isDragOver
+              ? 'border-[#04898E] bg-[#E0F5F6]/80'
+              : 'border-[#CFDCE5] bg-white/85'
+          }`}
+        >
+          <div className="flex items-center gap-3 text-[14px] text-[#354652]">
+            <FileArchive size={18} className="text-[#04898E] shrink-0" />
+            <span>
+              Перетащи сюда ещё файлы <span className="font-mono font-semibold">.zip</span> (можно сразу пачкой или по одному) — новые ученики добавятся к списку.
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              onClick={() => exportMentorReport(participants, 'csv')}
+              className="h-8 px-2.5 rounded-lg bg-[#F4F8FB] hover:bg-[#E5EDF2] text-[#26313B] text-[12.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Download size={13} /> CSV
+            </button>
+            <button
+              onClick={() => exportMentorReport(participants, 'json')}
+              className="h-8 px-2.5 rounded-lg bg-[#F4F8FB] hover:bg-[#E5EDF2] text-[#26313B] text-[12.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Download size={13} /> JSON
+            </button>
+            <button
+              onClick={() => exportMentorReport(participants, 'html')}
+              className="h-8 px-2.5 rounded-lg bg-[#F4F8FB] hover:bg-[#E5EDF2] text-[#26313B] text-[12.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Download size={13} /> HTML
+            </button>
+            {participants.length > 1 && (
+              <button
+                type="button"
+                onClick={handleClearAllParticipants}
+                className="h-8 px-2.5 rounded-lg bg-[#FCEAEA]/70 hover:bg-[#FCEAEA] text-[#8A2626] text-[12.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Trash2 size={13} /> Очистить
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Import feedback banner */}
       {importReport.length > 0 && (
@@ -528,29 +747,37 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
       )}
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3.5 mb-6">
         {[
-          { label: 'Загружено профилей', value: stats.total },
-          { label: 'Прошли диагностику', value: stats.diagDone },
-          { label: 'Основные задания', value: `${stats.avgTaskPct}%` },
-          { label: 'Завершили проект', value: stats.completed },
+          { label: 'Учеников в списке', value: stats.total },
+          { label: 'Прошли разминку', value: stats.diagDone },
+          {
+            label: 'Точность разминки',
+            value: stats.avgWarmupAcc !== null ? `${stats.avgWarmupAcc}%` : '—',
+          },
+          { label: 'Ошибок в разминке', value: stats.totalWarmupMistakesGroup },
+          { label: 'Основные шаги кода', value: `${stats.avgTaskPct}%` },
           { label: 'Медиана времени', value: `${stats.medianMinutes} мин` },
         ].map((kpi) => (
-          <div key={kpi.label} className="bg-white rounded-[18px] border border-[#D5E0E8] p-5">
-            <div className="text-[13px] text-[#566875] mb-1">{kpi.label}</div>
-            <div className="text-[28px] font-bold text-[#26313B] tabular-nums">{kpi.value}</div>
+          <div key={kpi.label} className="bg-white rounded-[18px] border border-[#D5E0E8] p-4">
+            <div className="text-[12.5px] text-[#566875] mb-1">{kpi.label}</div>
+            <div className="text-[26px] font-bold text-[#26313B] tabular-nums">{kpi.value}</div>
           </div>
         ))}
       </div>
 
       {participants.length === 0 ? (
-        <div className="bg-white rounded-[22px] border border-[#D5E0E8] p-12 text-center">
+        <div
+          className={`bg-white rounded-[22px] border-2 border-dashed p-12 text-center transition-colors ${
+            isDragOver ? 'border-[#04898E] bg-[#E0F5F6]/50' : 'border-[#CFDCE5]'
+          }`}
+        >
           <div className="w-16 h-16 rounded-2xl bg-[#E0F5F6] text-[#04898E] flex items-center justify-center mx-auto mb-5">
             <FileArchive size={30} />
           </div>
           <h2 className="text-[24px] font-bold text-[#26313B] mb-2">Пока нет загруженных архивов</h2>
           <p className="text-[16px] text-[#566875] max-w-xl mx-auto mb-6">
-            Загрузи один или несколько файлов <span className="font-mono">participant-export.zip</span>, которые ученики скачали в конце занятия. Дубликаты определяются автоматически.
+            Перетащи сюда или выбери один или сразу несколько файлов <span className="font-mono">participant-export.zip</span>, которые ученики скачали на уроке. Можно добавлять архивы по очереди — дубликаты определяются автоматически.
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <label className="h-12 px-6 rounded-xl bg-[#04898E] hover:bg-[#03767A] text-white font-semibold text-[15px] inline-flex items-center gap-2 cursor-pointer">
@@ -578,139 +805,681 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left: Participants Table + Export + Error Summary */}
-          <div className="lg:col-span-5 space-y-6">
-            <div className="bg-white rounded-[20px] border border-[#D5E0E8] p-5">
-              <div className="flex items-center justify-between gap-2 mb-4">
-                <h2 className="text-[18px] font-bold text-[#26313B]">Участники</h2>
-                <div className="flex items-center gap-1.5">
+        <div className="space-y-6">
+          {/* View mode switcher */}
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-[18px] border border-[#D5E0E8] p-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => switchViewMode('group')}
+                className={`h-10 px-4 rounded-xl text-[14px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                  viewMode === 'group'
+                    ? 'bg-[#04898E] text-white'
+                    : 'text-[#354652] hover:bg-[#F4F8FB]'
+                }`}
+              >
+                <Users size={16} />
+                <span>Статистика группы</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => switchViewMode('compare')}
+                className={`h-10 px-4 rounded-xl text-[14px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                  viewMode === 'compare'
+                    ? 'bg-[#04898E] text-white'
+                    : 'text-[#354652] hover:bg-[#F4F8FB]'
+                }`}
+              >
+                <Columns2 size={16} />
+                <span>Одновременно ({compareEntries.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => switchViewMode('single')}
+                className={`h-10 px-4 rounded-xl text-[14px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                  viewMode === 'single'
+                    ? 'bg-[#04898E] text-white'
+                    : 'text-[#354652] hover:bg-[#F4F8FB]'
+                }`}
+              >
+                <BarChart3 size={16} />
+                <span>Детальный разбор{selected ? `: ${selected.profile.nickname}` : ''}</span>
+              </button>
+            </div>
+
+            {viewMode === 'compare' && (
+              <div className="flex flex-wrap items-center gap-2 pr-1">
+                <button
+                  type="button"
+                  onClick={() => setCompareIds(participants.map((p) => p.participantId))}
+                  className="h-8 px-3 rounded-lg bg-[#F4F8FB] hover:bg-[#E5EDF2] text-[#26313B] text-[12.5px] font-semibold cursor-pointer"
+                >
+                  Выбрать всех ({participants.length})
+                </button>
+                {compareEntries.length > 0 && (
                   <button
-                    onClick={() => exportMentorReport(participants, 'csv')}
-                    className="h-8 px-2.5 rounded-lg bg-[#F4F8FB] hover:bg-[#E5EDF2] text-[#26313B] text-[12.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    type="button"
+                    disabled={pdfGenerating}
+                    onClick={() => handleDownloadPdf(compareEntries.map((e) => e.participant))}
+                    className="h-8 px-3 rounded-lg bg-[#26313B] hover:bg-[#19222A] disabled:opacity-60 text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Download size={13} /> CSV
+                    <FileText size={13} />
+                    <span>PDF выбранных ({compareEntries.length})</span>
                   </button>
-                  <button
-                    onClick={() => exportMentorReport(participants, 'json')}
-                    className="h-8 px-2.5 rounded-lg bg-[#F4F8FB] hover:bg-[#E5EDF2] text-[#26313B] text-[12.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Download size={13} /> JSON
-                  </button>
-                  <button
-                    onClick={() => exportMentorReport(participants, 'html')}
-                    className="h-8 px-2.5 rounded-lg bg-[#F4F8FB] hover:bg-[#E5EDF2] text-[#26313B] text-[12.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Download size={13} /> HTML
-                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* VIEW 1: GROUP STATISTICS */}
+          {viewMode === 'group' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Group Warmup Hotspots */}
+                <div className="bg-white rounded-[22px] border border-[#D5E0E8] p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-[19px] font-bold text-[#26313B]">
+                        Где группа ошибалась в разминке
+                      </h2>
+                      <p className="text-[13.5px] text-[#566875]">
+                        Темы разминки, отсортированные по числу ошибок и частоте промахов.
+                      </p>
+                    </div>
+                    <span className="text-[13px] font-bold text-[#B83A3A] tabular-nums shrink-0">
+                      Всего ош.: {stats.totalWarmupMistakesGroup}
+                    </span>
+                  </div>
+
+                  {stats.warmupGroupHotspots.length === 0 ? (
+                    <div className="p-4 rounded-xl bg-[#EFFAF5] border border-[#9EDBC7] text-[14px] text-[#134734]">
+                      В загруженных архивах ошибок по разминке пока нет.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {stats.warmupGroupHotspots.map((item) => {
+                        const errPct = Math.round((item.wrongCount / Math.max(1, item.attempts)) * 100);
+                        return (
+                          <div key={item.taskId} className="p-3.5 rounded-xl bg-[#F9FBFD] border border-[#E5EDF2] space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[14.5px] font-bold text-[#26313B]">{item.topic}</span>
+                              <span className="text-[13px] font-semibold text-[#B83A3A] tabular-nums">
+                                {item.wrongCount} ош. из {item.attempts} ({errPct}%) · у {item.studentsWithErrors} уч.
+                              </span>
+                            </div>
+                            <div className="h-2 w-full rounded-full bg-[#FCEAEA] overflow-hidden">
+                              <div
+                                className="h-full rounded-full bg-[#D94F4F]"
+                                style={{
+                                  width: `${Math.max(
+                                    8,
+                                    Math.round((item.wrongCount / Math.max(1, stats.totalWarmupMistakesGroup)) * 100)
+                                  )}%`,
+                                }}
+                              />
+                            </div>
+                            {item.topWrongLabel && (
+                              <div className="text-[12.5px] text-[#566875]">
+                                Частый неверный ответ: <span className="font-mono font-semibold text-[#26313B]">{item.topWrongLabel}</span>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Group Lab & Python Error Breakdown */}
+                <div className="bg-white rounded-[22px] border border-[#D5E0E8] p-6 space-y-5">
+                  <div>
+                    <h2 className="text-[19px] font-bold text-[#26313B]">
+                      Ошибки группы в коде Python
+                    </h2>
+                    <p className="text-[13.5px] text-[#566875]">
+                      Самые сложные шаги лаборатории и типы ошибок при запуске кода.
+                    </p>
+                  </div>
+
+                  {stats.labGroupHotspots.length === 0 && Object.keys(stats.errorCounts).length === 0 ? (
+                    <div className="p-4 rounded-xl bg-[#EFFAF5] border border-[#9EDBC7] text-[14px] text-[#134734]">
+                      Ошибок Python при запуске кода пока не зафиксировано.
+                    </div>
+                  ) : (
+                    <>
+                      {stats.labGroupHotspots.length > 0 && (
+                        <div className="space-y-2.5">
+                          <div className="text-[13px] font-bold text-[#354652]">По шагам игры</div>
+                          {stats.labGroupHotspots.map((step) => {
+                            const pct = Math.round((step.errors / Math.max(1, step.attempts)) * 100);
+                            return (
+                              <div key={step.taskId} className="space-y-1">
+                                <div className="flex items-center justify-between text-[13.5px] gap-2">
+                                  <span className="font-semibold text-[#26313B] truncate">{step.title}</span>
+                                  <span className="tabular-nums font-semibold text-[#B83A3A] shrink-0">
+                                    {step.errors} ош. ({pct}%) · {step.students} уч.
+                                  </span>
+                                </div>
+                                <div className="h-1.5 w-full rounded-full bg-[#E5EDF2] overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full bg-[#E09B3D]"
+                                    style={{ width: `${Math.max(8, pct)}%` }}
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {Object.keys(stats.errorCounts).length > 0 && (
+                        <div className="pt-3 border-t border-[#E5EDF2] space-y-2">
+                          <div className="text-[13px] font-bold text-[#354652]">По типам ошибок</div>
+                          <div className="flex flex-wrap gap-2">
+                            {Object.entries(stats.errorCounts)
+                              .sort((a, b) => b[1] - a[1])
+                              .map(([type, count]) => (
+                                <div
+                                  key={type}
+                                  className="px-3 py-1.5 rounded-xl bg-[#FCEAEA]/70 border border-[#F0BABA] text-[13px] inline-flex items-center gap-2"
+                                >
+                                  <span className="font-mono font-bold text-[#8A2626]">{type}</span>
+                                  <span className="tabular-nums font-bold text-[#26313B]">{count}×</span>
+                                </div>
+                              ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
               </div>
 
-              <div className="divide-y divide-[#E5EDF2]">
+              {/* Group Comparison Table */}
+              <div className="bg-white rounded-[22px] border border-[#D5E0E8] p-6">
+                <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                  <div>
+                    <h2 className="text-[19px] font-bold text-[#26313B]">
+                      Сводная таблица всех учеников ({participants.length})
+                    </h2>
+                    <p className="text-[13.5px] text-[#566875]">
+                      Нажми на ученика, чтобы открыть его полный разбор, или выбери галочками для одновременного просмотра.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => switchViewMode('compare')}
+                    className="h-9 px-3.5 rounded-xl bg-[#E0F5F6] hover:bg-[#CBECEE] text-[#026468] text-[13.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Columns2 size={15} />
+                    <span>Открыть карточки одновременно</span>
+                  </button>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse min-w-[820px]">
+                    <thead>
+                      <tr className="border-b border-[#DCE6EE] text-[12.5px] font-bold text-[#566875]">
+                        <th className="py-2.5 pr-3">Ученик</th>
+                        <th className="py-2.5 px-3">Трек / Статус</th>
+                        <th className="py-2.5 px-3">Разминка</th>
+                        <th className="py-2.5 px-3">Код Python</th>
+                        <th className="py-2.5 px-3">Время</th>
+                        <th className="py-2.5 px-3">Больше всего ошибок</th>
+                        <th className="py-2.5 pl-3 text-right">Действия</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E5EDF2] text-[13.5px]">
+                      {analyzedParticipants.map(({ participant: p, analysis }) => {
+                        const labErrs = p.attempts.filter((a) => !a.success).length;
+                        return (
+                          <tr key={p.participantId} className="hover:bg-[#F9FBFD]">
+                            <td className="py-3 pr-3">
+                              <div className="flex items-center gap-2.5">
+                                <AvatarIcon avatarId={p.profile.avatarId} size="sm" />
+                                <div>
+                                  <div className="font-bold text-[#26313B]">{p.profile.nickname}</div>
+                                  <div className="text-[11.5px] text-[#6B7E8C] truncate max-w-[160px]">
+                                    {p.sourceFileName}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-3 px-3">
+                              <div className="font-semibold text-[#26313B]">{analysis.trackLabel}</div>
+                              <div className="text-[12px] text-[#026468] font-medium">{analysis.overallLabel}</div>
+                            </td>
+                            <td className="py-3 px-3 tabular-nums">
+                              <div className="font-semibold text-[#26313B]">
+                                С 1-й: {analysis.warmupStats.firstTryCount}/{analysis.warmupStats.totalAvailable}{' '}
+                                {analysis.warmupStats.accuracyPct !== null && (
+                                  <span className="text-[#566875]">({analysis.warmupStats.accuracyPct}%)</span>
+                                )}
+                              </div>
+                              <div
+                                className={`text-[12px] font-semibold ${
+                                  analysis.warmupStats.totalMistakes > 0 ? 'text-[#B83A3A]' : 'text-[#1E8261]'
+                                }`}
+                              >
+                                Ошибок: {analysis.warmupStats.totalMistakes} из {analysis.warmupStats.totalChecks}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3 tabular-nums">
+                              <div className="font-semibold text-[#26313B]">
+                                Шагов: {p.progress.completedTasks.length}
+                                {analysis.overallStats.labSuccessRatePct !== null && (
+                                  <span className="text-[#566875]"> · {analysis.overallStats.labSuccessRatePct}%</span>
+                                )}
+                              </div>
+                              <div className="text-[12px] text-[#566875]">
+                                Запусков: {p.attempts.length} · Ош.: {labErrs}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3 tabular-nums text-[#26313B] font-semibold">
+                              {Math.round(p.session.activeSeconds / 60)} мин
+                            </td>
+                            <td className="py-3 px-3 max-w-[240px]">
+                              {analysis.overallStats.mostProblematicArea ? (
+                                <span className="text-[12.5px] font-semibold text-[#91430F]">
+                                  {analysis.overallStats.mostProblematicArea}
+                                </span>
+                              ) : (
+                                <span className="text-[12.5px] font-semibold text-[#1E8261]">Без ошибок</span>
+                              )}
+                            </td>
+                            <td className="py-3 pl-3 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedId(p.participantId);
+                                    switchViewMode('single');
+                                  }}
+                                  className="h-8 px-2.5 rounded-lg bg-[#E0F5F6] hover:bg-[#CBECEE] text-[#026468] text-[12.5px] font-semibold cursor-pointer"
+                                >
+                                  Разбор
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={pdfGenerating}
+                                  onClick={() => handleDownloadPdf([p], p.profile.nickname)}
+                                  className="h-8 px-2 rounded-lg bg-[#F4F8FB] hover:bg-[#E5EDF2] text-[#26313B] text-[12.5px] font-semibold cursor-pointer"
+                                  title="Скачать PDF только по этому ученику"
+                                >
+                                  PDF
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveParticipant(p.participantId)}
+                                  className="h-8 w-8 rounded-lg hover:bg-[#FCEAEA] text-[#6B7E8C] hover:text-[#B83A3A] inline-flex items-center justify-center cursor-pointer"
+                                  aria-label={`Удалить ${p.profile.nickname}`}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* VIEW 2: SIMULTANEOUS MULTI-STUDENT ANALYTICS */}
+          {viewMode === 'compare' && (
+            <div className="space-y-5">
+              {/* Quick selector pills */}
+              <div className="bg-white rounded-[18px] border border-[#D5E0E8] p-4 flex flex-wrap items-center gap-2">
+                <span className="text-[13.5px] font-bold text-[#354652] mr-1">
+                  Показаны одновременно:
+                </span>
                 {analyzedParticipants.map(({ participant: p, analysis }) => {
-                  const active = p.participantId === selectedId;
-                  const warmupErrs = analysis.warmupStats.totalMistakes;
-                  const totalErrs = analysis.overallStats.totalMistakesAll;
+                  const checked = compareIds.includes(p.participantId);
                   return (
                     <button
                       key={p.participantId}
-                      onClick={() => setSelectedId(p.participantId)}
-                      className={`w-full text-left py-3.5 px-3 rounded-xl flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                        active ? 'bg-[#E0F5F6]/70' : 'hover:bg-[#F4F8FB]'
+                      type="button"
+                      onClick={() => toggleCompareId(p.participantId)}
+                      className={`h-9 px-3 rounded-xl border text-[13px] font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+                        checked
+                          ? 'bg-[#E0F5F6] border-[#04898E] text-[#025D61]'
+                          : 'bg-[#F9FBFD] border-[#DCE6EE] text-[#566875] hover:bg-[#F4F8FB]'
                       }`}
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <AvatarIcon avatarId={p.profile.avatarId} size="sm" />
-                        <div className="min-w-0">
-                          <div className="font-semibold text-[15.5px] text-[#26313B] truncate">
-                            {p.profile.nickname}
-                          </div>
-                          <div className="text-[12.5px] text-[#566875] tabular-nums">
-                            Разминка: {analysis.warmupStats.completedCount}/{analysis.warmupStats.totalAvailable}
-                            {warmupErrs > 0 ? (
-                              <span className="text-[#B83A3A] font-semibold"> (ош.: {warmupErrs})</span>
-                            ) : (
-                              ''
-                            )}{' '}
-                            · Ошибок всего: {totalErrs}
-                          </div>
-                        </div>
-                      </div>
-                      <span
-                        className={`text-[12.5px] font-semibold whitespace-nowrap ${
-                          p.progress.projectCompleted ? 'text-[#1E8261]' : 'text-[#566875]'
-                        }`}
-                      >
-                        {p.progress.projectCompleted ? 'Готов' : 'В работе'}
-                      </span>
+                      {checked ? <CheckSquare size={15} /> : <Square size={15} />}
+                      <span>{p.profile.nickname}</span>
+                      {analysis.warmupStats.totalMistakes > 0 && (
+                        <span className="text-[11.5px] text-[#B83A3A] tabular-nums">
+                          (ош. {analysis.overallStats.totalMistakesAll})
+                        </span>
+                      )}
                     </button>
                   );
                 })}
               </div>
-            </div>
 
-            <div className="bg-white rounded-[20px] border border-[#D5E0E8] p-5">
-              <h2 className="text-[17px] font-bold text-[#26313B] mb-1">Ошибки группы в разминке</h2>
-              <p className="text-[12.5px] text-[#566875] mb-3">
-                Темы разминки, где дети ошибались чаще всего.
-              </p>
-              {stats.warmupGroupHotspots.length === 0 ? (
-                <p className="text-[14px] text-[#566875]">
-                  Ошибок в разминке пока не зафиксировано.
-                </p>
+              {compareEntries.length === 0 ? (
+                <div className="bg-white rounded-[22px] border border-[#D5E0E8] p-10 text-center text-[#566875]">
+                  Отметь хотя бы одного ученика выше, чтобы увидеть аналитику.
+                </div>
               ) : (
-                <div className="space-y-2.5">
-                  {stats.warmupGroupHotspots.map((item) => (
-                    <div key={item.taskId} className="space-y-1">
-                      <div className="flex items-center justify-between text-[13.5px] gap-2">
-                        <span className="font-semibold text-[#26313B] truncate">{item.topic}</span>
-                        <span className="tabular-nums font-semibold text-[#B83A3A] shrink-0">
-                          {item.wrongCount} ош. · {Math.round((item.wrongCount / Math.max(1, item.attempts)) * 100)}%
-                        </span>
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
+                  {compareEntries.map(({ participant: p, analysis }) => (
+                    <div
+                      key={p.participantId}
+                      className="bg-white rounded-[22px] border border-[#D5E0E8] p-5 md:p-6 space-y-5"
+                    >
+                      {/* Card Header */}
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <AvatarIcon avatarId={p.profile.avatarId} size="md" />
+                          <div>
+                            <h3 className="text-[20px] font-bold text-[#26313B]">
+                              {p.profile.nickname}
+                            </h3>
+                            <div className="text-[12.5px] text-[#566875] tabular-nums">
+                              {analysis.trackLabel} · {Math.round(p.session.activeSeconds / 60)} мин · {analysis.overallLabel}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={pdfGenerating}
+                            onClick={() => handleDownloadPdf([p], p.profile.nickname)}
+                            className="h-8 px-2.5 rounded-lg bg-[#F4F8FB] hover:bg-[#E5EDF2] text-[#26313B] text-[12.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <FileText size={13} /> PDF
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedId(p.participantId);
+                              switchViewMode('single');
+                            }}
+                            className="h-8 px-3 rounded-lg bg-[#04898E] hover:bg-[#03767A] text-white text-[12.5px] font-semibold cursor-pointer"
+                          >
+                            Полный разбор
+                          </button>
+                        </div>
                       </div>
-                      <div className="h-1.5 w-full rounded-full bg-[#FCEAEA] overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-[#E66C6C]"
-                          style={{
-                            width: `${Math.min(
-                              100,
-                              Math.round((item.wrongCount / Math.max(1, stats.totalWarmupMistakesGroup)) * 100)
-                            )}%`,
-                          }}
-                        />
+
+                      <p className="text-[13.5px] leading-relaxed text-[#354652] bg-[#F4F8FB] border border-[#DCE6EE] rounded-xl p-3">
+                        {analysis.overallSummary}
+                      </p>
+
+                      {/* 4 Compact Metrics */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div className="p-2.5 rounded-xl bg-[#F9FBFD] border border-[#E5EDF2]">
+                          <div className="text-[11.5px] text-[#566875]">Разминка</div>
+                          <div className="text-[18px] font-bold text-[#26313B] tabular-nums">
+                            {analysis.warmupStats.accuracyPct !== null
+                              ? `${analysis.warmupStats.accuracyPct}%`
+                              : '—'}
+                          </div>
+                          <div className="text-[11px] text-[#566875] tabular-nums">
+                            Ош.: {analysis.warmupStats.totalMistakes}/{analysis.warmupStats.totalChecks}
+                          </div>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-[#F9FBFD] border border-[#E5EDF2]">
+                          <div className="text-[11.5px] text-[#566875]">С 1-й попытки</div>
+                          <div className="text-[18px] font-bold text-[#1E8261] tabular-nums">
+                            {analysis.warmupStats.firstTryCount}/{analysis.warmupStats.totalAvailable}
+                          </div>
+                          <div className="text-[11px] text-[#566875] tabular-nums">
+                            {formatDurationShort(analysis.warmupStats.totalDurationSec)}
+                          </div>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-[#F9FBFD] border border-[#E5EDF2]">
+                          <div className="text-[11.5px] text-[#566875]">Точность кода</div>
+                          <div className="text-[18px] font-bold text-[#26313B] tabular-nums">
+                            {analysis.overallStats.labSuccessRatePct !== null
+                              ? `${analysis.overallStats.labSuccessRatePct}%`
+                              : '—'}
+                          </div>
+                          <div className="text-[11px] text-[#566875] tabular-nums">
+                            Шагов: {p.progress.completedTasks.length}
+                          </div>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-[#F9FBFD] border border-[#E5EDF2]">
+                          <div className="text-[11.5px] text-[#566875]">Ошибок / Подск.</div>
+                          <div className="text-[18px] font-bold text-[#B83A3A] tabular-nums">
+                            {analysis.overallStats.totalMistakesAll}{' '}
+                            <span className="text-[#566875] font-semibold text-[14px]">
+                              / {analysis.overallStats.totalHintsOpened}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[#566875] tabular-nums">
+                            Своих фото: {p.assets.filter((a) => a.isCustom && a.origin !== 'library').length}/4
+                          </div>
+                        </div>
                       </div>
+
+                      {analysis.overallStats.mostProblematicArea && (
+                        <div className="px-3 py-2 rounded-xl bg-[#FFF7F0] border border-[#E7BFA0] text-[12.5px] font-semibold text-[#91430F] flex items-center gap-2">
+                          <Flame size={14} className="text-[#C96B2B] shrink-0" />
+                          <span>Больше всего ошибок: {analysis.overallStats.mostProblematicArea}</span>
+                        </div>
+                      )}
+
+                      {/* Compact Warmup Breakdown */}
+                      <div className="space-y-2">
+                        <div className="text-[14px] font-bold text-[#26313B]">Разминка по темам</div>
+                        <div className="divide-y divide-[#E5EDF2] border border-[#E5EDF2] rounded-xl bg-[#F9FBFD] overflow-hidden">
+                          {analysis.warmupStats.items.map((w) => (
+                            <div key={w.taskId} className="p-2.5 space-y-1">
+                              <div className="flex items-center justify-between gap-2 text-[13px]">
+                                <span className="font-semibold text-[#26313B]">
+                                  {w.index}. {w.topic}
+                                </span>
+                                <span
+                                  className={`font-semibold tabular-nums ${
+                                    w.status === 'first_try'
+                                      ? 'text-[#1E8261]'
+                                      : w.status === 'with_errors'
+                                      ? 'text-[#A64F14]'
+                                      : w.status === 'failed'
+                                      ? 'text-[#B83A3A]'
+                                      : 'text-[#6B7E8C]'
+                                  }`}
+                                >
+                                  {w.status === 'first_try'
+                                    ? 'С 1-й попытки'
+                                    : w.status === 'with_errors'
+                                    ? `${w.wrongCount} ош. из ${w.attempts} (${w.errorRatePct}%)`
+                                    : w.status === 'failed'
+                                    ? `Не решено (${w.wrongCount} ош.)`
+                                    : 'Не начато'}
+                                </span>
+                              </div>
+                              {(w.wrongChoices.length > 0 || w.codeErrors.length > 0) && (
+                                <div className="text-[12px] text-[#7D1D1D] bg-[#FFF7F0] rounded-lg px-2.5 py-1 border border-[#F0D3BA]">
+                                  {w.wrongChoices.map((wc) => `${wc.count}× «${wc.label}»`).join(' · ')}
+                                  {w.codeErrors.map((ce) => `${ce.count}× ${ce.type}`).join(' · ')}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Top Mistakes Hotspots */}
+                      {analysis.mistakeHotspots.length > 0 && (
+                        <div className="space-y-2">
+                          <div className="text-[14px] font-bold text-[#26313B]">
+                            Топ мест с ошибками
+                          </div>
+                          <div className="space-y-1.5">
+                            {analysis.mistakeHotspots.slice(0, 4).map((sp) => (
+                              <div key={sp.id} className="space-y-1">
+                                <div className="flex items-center justify-between text-[12.5px] gap-2">
+                                  <span className="font-semibold text-[#26313B] truncate">
+                                    [{sp.sourceLabel}] {sp.title}
+                                  </span>
+                                  <span className="tabular-nums font-semibold text-[#B83A3A] shrink-0">
+                                    {sp.mistakeCount} ош. ({sp.frequencyPct ?? 0}%)
+                                  </span>
+                                </div>
+                                <div className="h-1.5 w-full rounded-full bg-[#E5EDF2] overflow-hidden">
+                                  <div
+                                    className="h-full rounded-full bg-[#D94F4F]"
+                                    style={{ width: `${Math.max(8, sp.frequencyPct ?? sp.shareOfErrorsPct)}%` }}
+                                  />
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
               )}
             </div>
+          )}
 
-            <div className="bg-white rounded-[20px] border border-[#D5E0E8] p-5">
-              <h2 className="text-[17px] font-bold text-[#26313B] mb-3">Частые ошибки Python в коде</h2>
-              {Object.keys(stats.errorCounts).length === 0 ? (
-                <p className="text-[14px] text-[#566875]">
-                  Ошибок Python в загруженных попытках пока не зафиксировано.
-                </p>
-              ) : (
-                <div className="space-y-2.5">
-                  {Object.entries(stats.errorCounts)
-                    .sort((a, b) => b[1] - a[1])
-                    .map(([type, count]) => (
-                      <div key={type} className="flex items-center justify-between text-[14px]">
-                        <span className="font-mono text-[#26313B]">{type}</span>
-                        <span className="tabular-nums font-semibold text-[#B83A3A]">{count} раз</span>
-                      </div>
-                    ))}
+          {/* VIEW 3: SINGLE PARTICIPANT DEEP DIVE */}
+          {viewMode === 'single' && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Left: Participants Table + Export + Error Summary */}
+              <div className="lg:col-span-5 space-y-6">
+                <div className="bg-white rounded-[20px] border border-[#D5E0E8] p-5">
+                  <div className="flex items-center justify-between gap-2 mb-4">
+                    <h2 className="text-[18px] font-bold text-[#26313B]">Участники ({participants.length})</h2>
+                    {participants.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => switchViewMode('compare')}
+                        className="h-8 px-2.5 rounded-lg bg-[#E0F5F6] hover:bg-[#CBECEE] text-[#026468] text-[12.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Columns2 size={13} /> Сравнить всех
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="divide-y divide-[#E5EDF2]">
+                    {analyzedParticipants.map(({ participant: p, analysis }) => {
+                      const active = p.participantId === selectedId;
+                      const warmupErrs = analysis.warmupStats.totalMistakes;
+                      const totalErrs = analysis.overallStats.totalMistakesAll;
+                      return (
+                        <div
+                          key={p.participantId}
+                          className={`py-2.5 px-2.5 rounded-xl flex items-center justify-between gap-2 transition-colors ${
+                            active ? 'bg-[#E0F5F6]/70' : 'hover:bg-[#F4F8FB]'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setSelectedId(p.participantId)}
+                            className="flex-1 min-w-0 text-left flex items-center gap-3 cursor-pointer"
+                          >
+                            <AvatarIcon avatarId={p.profile.avatarId} size="sm" />
+                            <div className="min-w-0">
+                              <div className="font-semibold text-[15.5px] text-[#26313B] truncate">
+                                {p.profile.nickname}
+                              </div>
+                              <div className="text-[12.5px] text-[#566875] tabular-nums">
+                                Разминка: {analysis.warmupStats.completedCount}/{analysis.warmupStats.totalAvailable}
+                                {warmupErrs > 0 ? (
+                                  <span className="text-[#B83A3A] font-semibold"> (ош.: {warmupErrs})</span>
+                                ) : (
+                                  ''
+                                )}{' '}
+                                · Ошибок всего: {totalErrs}
+                              </div>
+                            </div>
+                          </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span
+                              className={`text-[12px] font-semibold whitespace-nowrap ${
+                                p.progress.projectCompleted ? 'text-[#1E8261]' : 'text-[#566875]'
+                              }`}
+                            >
+                              {p.progress.projectCompleted ? 'Готов' : 'В работе'}
+                            </span>
+                            {participants.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveParticipant(p.participantId)}
+                                className="h-7 w-7 rounded-lg hover:bg-[#FCEAEA] text-[#6B7E8C] hover:text-[#B83A3A] inline-flex items-center justify-center cursor-pointer"
+                                aria-label={`Убрать ${p.profile.nickname}`}
+                              >
+                                <X size={14} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-              )}
-              <p className="mt-4 pt-3 border-t border-[#E5EDF2] text-[12.5px] text-[#6B7E8C]">
-                Мы показываем медиану времени и распределение, а не рейтинг скорости. Ошибки — нормальная часть обучения.
-              </p>
-            </div>
-          </div>
 
-          {/* Right: Selected Participant Profile */}
-          <div className="lg:col-span-7 space-y-6">
+                <div className="bg-white rounded-[20px] border border-[#D5E0E8] p-5">
+                  <h2 className="text-[17px] font-bold text-[#26313B] mb-1">Ошибки группы в разминке</h2>
+                  <p className="text-[12.5px] text-[#566875] mb-3">
+                    Темы разминки, где дети ошибались чаще всего.
+                  </p>
+                  {stats.warmupGroupHotspots.length === 0 ? (
+                    <p className="text-[14px] text-[#566875]">
+                      Ошибок в разминке пока не зафиксировано.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {stats.warmupGroupHotspots.map((item) => (
+                        <div key={item.taskId} className="space-y-1">
+                          <div className="flex items-center justify-between text-[13.5px] gap-2">
+                            <span className="font-semibold text-[#26313B] truncate">{item.topic}</span>
+                            <span className="tabular-nums font-semibold text-[#B83A3A] shrink-0">
+                              {item.wrongCount} ош. · {Math.round((item.wrongCount / Math.max(1, item.attempts)) * 100)}%
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-[#FCEAEA] overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-[#E66C6C]"
+                              style={{
+                                width: `${Math.min(
+                                  100,
+                                  Math.round((item.wrongCount / Math.max(1, stats.totalWarmupMistakesGroup)) * 100)
+                                )}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="bg-white rounded-[20px] border border-[#D5E0E8] p-5">
+                  <h2 className="text-[17px] font-bold text-[#26313B] mb-3">Частые ошибки Python в коде</h2>
+                  {Object.keys(stats.errorCounts).length === 0 ? (
+                    <p className="text-[14px] text-[#566875]">
+                      Ошибок Python в загруженных попытках пока не зафиксировано.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {Object.entries(stats.errorCounts)
+                        .sort((a, b) => b[1] - a[1])
+                        .map(([type, count]) => (
+                          <div key={type} className="flex items-center justify-between text-[14px]">
+                            <span className="font-mono text-[#26313B]">{type}</span>
+                            <span className="tabular-nums font-semibold text-[#B83A3A]">{count} раз</span>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+                  <p className="mt-4 pt-3 border-t border-[#E5EDF2] text-[12.5px] text-[#6B7E8C]">
+                    Мы показываем медиану времени и распределение, а не рейтинг скорости. Ошибки — нормальная часть обучения.
+                  </p>
+                </div>
+              </div>
+
+              {/* Right: Selected Participant Profile */}
+              <div className="lg:col-span-7 space-y-6">
             {selected && selectedAnalysis && (
               <>
                 {/* 1. Overall Student Portrait & Automated Summary */}
@@ -731,23 +1500,34 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
                         </div>
                       </div>
                     </div>
-                    <div
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[13px] font-semibold ${
-                        selectedAnalysis.overallStatus === 'confident'
-                          ? 'bg-[#EFFAF5] border-[#25A177]/35 text-[#146548]'
-                          : selectedAnalysis.overallStatus === 'needs_support'
-                          ? 'bg-[#FFF3E8] border-[#C96B2B]/35 text-[#91430F]'
-                          : 'bg-[#EEF8F9] border-[#9CDCDF] text-[#025A5E]'
-                      }`}
-                    >
-                      {selectedAnalysis.overallStatus === 'confident' ? (
-                        <CheckCircle2 size={15} />
-                      ) : selectedAnalysis.overallStatus === 'needs_support' ? (
-                        <TriangleAlert size={15} />
-                      ) : (
-                        <Compass size={15} />
-                      )}
-                      <span>{selectedAnalysis.overallLabel}</span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={pdfGenerating}
+                        onClick={() => handleDownloadPdf([selected], selected.profile.nickname)}
+                        className="h-9 px-3 rounded-xl bg-[#26313B] hover:bg-[#19222A] disabled:opacity-60 text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <FileText size={14} />
+                        <span>PDF ученика</span>
+                      </button>
+                      <div
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[13px] font-semibold ${
+                          selectedAnalysis.overallStatus === 'confident'
+                            ? 'bg-[#EFFAF5] border-[#25A177]/35 text-[#146548]'
+                            : selectedAnalysis.overallStatus === 'needs_support'
+                            ? 'bg-[#FFF3E8] border-[#C96B2B]/35 text-[#91430F]'
+                            : 'bg-[#EEF8F9] border-[#9CDCDF] text-[#025A5E]'
+                        }`}
+                      >
+                        {selectedAnalysis.overallStatus === 'confident' ? (
+                          <CheckCircle2 size={15} />
+                        ) : selectedAnalysis.overallStatus === 'needs_support' ? (
+                          <TriangleAlert size={15} />
+                        ) : (
+                          <Compass size={15} />
+                        )}
+                        <span>{selectedAnalysis.overallLabel}</span>
+                      </div>
                     </div>
                   </div>
 
@@ -1513,7 +2293,9 @@ export const MentorDesk: React.FC<MentorDeskProps> = ({
                 </div>
               </>
             )}
-          </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>
